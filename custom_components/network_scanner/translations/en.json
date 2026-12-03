@@ -21,6 +21,10 @@
         "data_description": {
           "ip_range": "One or more IPv4 ranges separated by spaces, for example `192.168.1.0/24` or `192.168.1.1-254 10.0.0.0/24`. Up to 65,536 addresses."
         }
+      },
+      "confirm_overlap": {
+        "title": "Already scanned by another entry",
+        "description": "**{ip_range}** includes addresses that {entries} already scans. Devices in both ranges would be scanned twice and counted in both.\n\nUpgrading from 1.x? Your existing setup was moved over automatically, so you don't need to add your network again.\n\nTo change an existing range instead, close this and use **Reconfigure** on that entry. Select **Submit** to continue anyway."
       }
     },
     "error": {

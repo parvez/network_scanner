@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from functools import partial
 import ipaddress
 import logging
 from typing import Any
@@ -44,6 +46,7 @@ from .scanner import (
     parse_extra_arguments,
     parse_targets,
     range_unique_id,
+    target_addresses,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -77,17 +80,13 @@ OPTIONS_SCHEMA = vol.Schema(
 
 def _validate_ip_range(
     user_input: dict[str, Any], errors: dict[str, str]
-) -> tuple[str, str] | None:
-    """Return the normalized IP range and its unique ID.
-
-    Records an error and returns None when the range is invalid.
-    """
+) -> list[str] | None:
+    """Return the parsed IP range, or record an error and return None."""
     try:
-        targets = parse_targets(user_input[CONF_IP_RANGE])
+        return parse_targets(user_input[CONF_IP_RANGE])
     except InvalidTargetError as err:
         errors[CONF_IP_RANGE] = err.reason
         return None
-    return " ".join(targets), range_unique_id(targets)
 
 
 def _validate_devices(
@@ -142,6 +141,10 @@ class NetworkScannerConfigFlow(ConfigFlow, domain=DOMAIN):
         """Return the options flow."""
         return NetworkScannerOptionsFlow()
 
+    # Set when a range overlaps another entry: finishes the flow once confirmed.
+    _finish: Callable[[], ConfigFlowResult] | None = None
+    _overlap_placeholders: dict[str, str] | None = None
+
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
@@ -150,18 +153,22 @@ class NetworkScannerConfigFlow(ConfigFlow, domain=DOMAIN):
         placeholders: dict[str, str] = {}
 
         if user_input is not None:
-            validated = _validate_ip_range(user_input, errors)
+            targets = _validate_ip_range(user_input, errors)
             devices = _validate_devices(user_input, errors, placeholders)
-            if validated is not None and not errors:
-                ip_range, unique_id = validated
-                await self.async_set_unique_id(unique_id)
+            if targets is not None and not errors:
+                await self.async_set_unique_id(range_unique_id(targets))
                 self._abort_if_unique_id_configured()
                 if not await self.hass.async_add_executor_job(check_nmap_installed):
                     return self.async_abort(reason="nmap_not_found")
-                return self.async_create_entry(
-                    title=ip_range,
-                    data={CONF_IP_RANGE: ip_range},
-                    options={**DEFAULT_OPTIONS, CONF_DEVICES: devices},
+                ip_range = " ".join(targets)
+                return await self._async_finish_unless_overlapping(
+                    targets,
+                    partial(
+                        self.async_create_entry,
+                        title=ip_range,
+                        data={CONF_IP_RANGE: ip_range},
+                        options={**DEFAULT_OPTIONS, CONF_DEVICES: devices},
+                    ),
                 )
 
         suggested = user_input or {
@@ -182,23 +189,29 @@ class NetworkScannerConfigFlow(ConfigFlow, domain=DOMAIN):
         errors: dict[str, str] = {}
 
         if user_input is not None:
-            validated = _validate_ip_range(user_input, errors)
-            if validated is not None:
-                ip_range, unique_id = validated
+            targets = _validate_ip_range(user_input, errors)
+            if targets is not None:
+                unique_id = range_unique_id(targets)
                 if unique_id != entry.unique_id:
                     await self.async_set_unique_id(unique_id)
                     self._abort_if_unique_id_configured()
+                ip_range = " ".join(targets)
                 # Keep a custom title; follow the range if the title is the range.
                 title = (
                     ip_range
                     if entry.title == entry.data[CONF_IP_RANGE]
                     else entry.title
                 )
-                return self.async_update_reload_and_abort(
-                    entry,
-                    unique_id=unique_id,
-                    title=title,
-                    data_updates={CONF_IP_RANGE: ip_range},
+                return await self._async_finish_unless_overlapping(
+                    targets,
+                    partial(
+                        self.async_update_reload_and_abort,
+                        entry,
+                        unique_id=unique_id,
+                        title=title,
+                        data_updates={CONF_IP_RANGE: ip_range},
+                    ),
+                    ignore_entry_id=entry.entry_id,
                 )
 
         return self.async_show_form(
@@ -208,6 +221,51 @@ class NetworkScannerConfigFlow(ConfigFlow, domain=DOMAIN):
             ),
             errors=errors,
         )
+
+    async def async_step_confirm_overlap(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Ask before scanning addresses another entry already scans."""
+        if user_input is not None and self._finish is not None:
+            return self._finish()
+        return self.async_show_form(
+            step_id="confirm_overlap",
+            description_placeholders=self._overlap_placeholders,
+        )
+
+    async def _async_finish_unless_overlapping(
+        self,
+        targets: list[str],
+        finish: Callable[[], ConfigFlowResult],
+        *,
+        ignore_entry_id: str | None = None,
+    ) -> ConfigFlowResult:
+        """Finish now, or ask first if another entry already scans these addresses.
+
+        Typically someone upgrading from 1.x follows Home Assistant's "set up the
+        integration" advice in the YAML notice and adds their network a second
+        time, although their entry was already migrated.
+        """
+        addresses = target_addresses(targets)
+        overlapping = []
+        for entry in self._async_current_entries(include_ignore=False):
+            if entry.entry_id == ignore_entry_id:
+                continue
+            try:
+                existing = parse_targets(entry.data.get(CONF_IP_RANGE, ""))
+            except InvalidTargetError:
+                continue  # A 1.x range 2.0 can't parse, such as a hostname.
+            if not addresses.isdisjoint(target_addresses(existing)):
+                overlapping.append(f"{entry.title} ({entry.data[CONF_IP_RANGE]})")
+
+        if not overlapping:
+            return finish()
+        self._finish = finish
+        self._overlap_placeholders = {
+            "ip_range": " ".join(targets),
+            "entries": ", ".join(overlapping),
+        }
+        return await self.async_step_confirm_overlap()
 
 
 class NetworkScannerOptionsFlow(OptionsFlowWithReload):

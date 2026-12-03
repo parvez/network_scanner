@@ -2,7 +2,7 @@
 
 Network Scanner finds the devices on your local network with an nmap ping scan. It counts them, lists each one with its IP address, MAC address, vendor and hostname, and gives the devices you know a friendly name.
 
-> **Upgrading from 1.x?** Version 2.0 is configured entirely in the Home Assistant UI; `configuration.yaml` is no longer read. Your existing IP range and MAC mappings are moved over automatically, and `sensor.network_scanner` keeps its entity ID. See [Upgrading to 2.0](#upgrading-to-20).
+> **Upgrading from 1.x?** Version 2.0 is configured entirely in the Home Assistant UI; `configuration.yaml` is no longer read. Your existing IP range and MAC mappings are moved over automatically, and `sensor.network_scanner` keeps its entity ID. **Don't add the integration again**: just delete the `network_scanner:` block from `configuration.yaml` and restart. See [Upgrading to 2.0](#upgrading-to-20).
 
 ## Features
 
@@ -41,7 +41,7 @@ When you add the integration, enter:
 - **IP range**: one or more IPv4 ranges separated by spaces, up to 65,536 addresses in total. For example `192.168.1.0/24`, `192.168.1.1-254`, or `10.100.1.0/24 10.1.1.0/24`. Your Home Assistant's own subnet is suggested.
 - **Known devices** (optional): see below.
 
-Add the integration again to scan another range separately.
+Add the integration again to scan another range separately. If the new range includes addresses another entry already scans, you're asked to confirm first, since those devices would be scanned twice and counted by both entries.
 
 ### Known devices
 
@@ -132,7 +132,14 @@ columns:
 
 ## Upgrading to 2.0
 
-- **configuration.yaml is no longer read.** If you still have a `network_scanner:` block, Home Assistant shows a notice; delete the block. Your settings were already stored by the integration, so nothing is lost.
+1. **Take a backup** (Settings → System → Backups) before updating. 2.0 converts the integration's saved settings on first start, so going back to 1.x means restoring that backup.
+2. **Update** through HACS.
+3. **Delete the whole `network_scanner:` block** (including `ip_range:` and any `mac_mapping_N:` lines under it) from `configuration.yaml`, then restart Home Assistant. configuration.yaml is no longer read, and your settings were already stored by the integration, so nothing is lost.
+
+Until you remove the block, Home Assistant shows a notice titled *"The network_scanner integration does not support YAML"*. Its first step says to set up the integration "if you've not already done so". **Skip that step: your setup was upgraded in place.** It's the existing entry named **Network Scanner** under Settings → Devices & services. Setting it up again creates a second entry that scans the same network twice.
+
+What carries over:
+
 - **Your settings move over automatically**: the IP range, and every `mac_mapping_N` value combined into the new device list, including mappings after a gap in the numbering, which 1.x ignored.
 - **`sensor.network_scanner` keeps its entity ID and history.** Its display name becomes "Network Scanner Devices".
 - **The first scan no longer delays startup.** It runs in the background, so the sensor is `unknown` for a few seconds after a restart.
@@ -140,6 +147,7 @@ columns:
 
 ## Troubleshooting
 
+- **Two Network Scanner entries after upgrading**: one was added again by following the YAML notice. Keep the entry named **Network Scanner** (it has your device names and the original `sensor.network_scanner`) and delete the one named after an IP range, from its ⋮ menu.
 - **0 devices and a "can't see MAC addresses" repair**: nmap isn't running as root, or the range isn't on Home Assistant's local network. See [Requirements](#requirements).
 - **The integration fails to set up with "nmap isn't installed"**: install nmap on the Home Assistant host.
 - **Scans take a long time**: scan a smaller range, or add `-T4 --host-timeout 5s` under **Configure > Extra nmap arguments**.
