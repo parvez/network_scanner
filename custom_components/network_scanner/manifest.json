@@ -3,10 +3,11 @@
   "name": "Network Scanner",
   "codeowners": ["@parvez"],
   "config_flow": true,
-  "dependencies": [],
+  "dependencies": ["network"],
   "documentation": "https://github.com/parvez/network_scanner",
+  "integration_type": "service",
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/parvez/network_scanner/issues",
-  "requirements": ["python-nmap"],
-  "version": "1.0.7"
+  "requirements": ["python-nmap==0.7.1"],
+  "version": "2.0.0"
 }

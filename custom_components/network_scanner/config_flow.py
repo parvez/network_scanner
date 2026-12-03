@@ -1,61 +1,307 @@
-import voluptuous as vol
-from homeassistant import config_entries
-from .const import DOMAIN
+"""Config flow for the Network Scanner integration."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from functools import partial
+import ipaddress
 import logging
+from typing import Any
+
+import voluptuous as vol
+
+from homeassistant.components.network import async_get_adapters
+from homeassistant.config_entries import (
+    ConfigFlow,
+    ConfigFlowResult,
+    OptionsFlowWithReload,
+)
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.selector import (
+    NumberSelector,
+    NumberSelectorConfig,
+    NumberSelectorMode,
+    TextSelector,
+    TextSelectorConfig,
+)
+
+from .const import (
+    CONF_DEVICES,
+    CONF_EXTRA_ARGUMENTS,
+    CONF_IP_RANGE,
+    CONF_SCAN_INTERVAL,
+    DEFAULT_IP_RANGE,
+    DEFAULT_OPTIONS,
+    DEFAULT_SCAN_INTERVAL,
+    DOMAIN,
+    MAX_SCAN_INTERVAL,
+    MIN_SCAN_INTERVAL,
+)
+from .coordinator import NetworkScannerConfigEntry
+from .scanner import (
+    InvalidArgumentsError,
+    InvalidTargetError,
+    check_nmap_installed,
+    parse_device_list,
+    parse_extra_arguments,
+    parse_targets,
+    range_unique_id,
+    target_addresses,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
-class NetworkScannerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
-    """Handle a config flow for Network Scanner."""
+# Errors show at most this many bad line numbers.
+_MAX_LINES_REPORTED = 10
 
-    async def async_step_user(self, user_input=None):
-        def format_dict_for_printing(d):
-            return {k: str(v) for k, v in d.items()}
+_IP_RANGE_FIELD = {vol.Required(CONF_IP_RANGE): TextSelector()}
+_DEVICES_FIELD = {
+    vol.Optional(CONF_DEVICES): TextSelector(TextSelectorConfig(multiline=True))
+}
 
-        """Manage the configurations from the user interface."""
-        errors = {}
+USER_SCHEMA = vol.Schema({**_IP_RANGE_FIELD, **_DEVICES_FIELD})
+RECONFIGURE_SCHEMA = vol.Schema(_IP_RANGE_FIELD)
+OPTIONS_SCHEMA = vol.Schema(
+    {
+        **_DEVICES_FIELD,
+        vol.Required(CONF_SCAN_INTERVAL, default=DEFAULT_SCAN_INTERVAL): NumberSelector(
+            NumberSelectorConfig(
+                min=MIN_SCAN_INTERVAL,
+                max=MAX_SCAN_INTERVAL,
+                step=1,
+                unit_of_measurement="s",
+                mode=NumberSelectorMode.BOX,
+            )
+        ),
+        vol.Optional(CONF_EXTRA_ARGUMENTS): TextSelector(),
+    }
+)
 
-        # Load data from configuration.yaml
-        yaml_config = self.hass.data.get(DOMAIN, {})
-        _LOGGER.debug("YAML Config: %s", yaml_config)
+
+def _validate_ip_range(
+    user_input: dict[str, Any], errors: dict[str, str]
+) -> list[str] | None:
+    """Return the parsed IP range, or record an error and return None."""
+    try:
+        return parse_targets(user_input[CONF_IP_RANGE])
+    except InvalidTargetError as err:
+        errors[CONF_IP_RANGE] = err.reason
+        return None
+
+
+def _validate_devices(
+    user_input: dict[str, Any], errors: dict[str, str], placeholders: dict[str, str]
+) -> str:
+    """Return the device list text, recording an error if any line is invalid."""
+    text = user_input.get(CONF_DEVICES, "")
+    # Parse before stripping, so line numbers match what the user sees.
+    _, bad_lines = parse_device_list(text)
+    if bad_lines:
+        errors[CONF_DEVICES] = "invalid_devices"
+        shown = ", ".join(str(line) for line in bad_lines[:_MAX_LINES_REPORTED])
+        if len(bad_lines) > _MAX_LINES_REPORTED:
+            shown += ", …"
+        placeholders["lines"] = shown
+    return text.strip()
+
+
+async def _async_suggest_ip_range(hass: HomeAssistant) -> str:
+    """Suggest the subnet of Home Assistant's default network adapter."""
+    try:
+        adapters = await async_get_adapters(hass)
+    except Exception:
+        _LOGGER.debug("Could not read network adapters", exc_info=True)
+        return DEFAULT_IP_RANGE
+
+    for adapter in adapters:
+        if not adapter["enabled"] or not adapter["default"]:
+            continue
+        for address in adapter["ipv4"]:
+            interface = ipaddress.IPv4Interface(
+                f"{address['address']}/{address['network_prefix']}"
+            )
+            if interface.ip.is_loopback or interface.ip.is_link_local:
+                continue
+            # Suggest at most a /24 so the first scan stays quick.
+            prefix = max(interface.network.prefixlen, 24)
+            return str(ipaddress.IPv4Interface(f"{interface.ip}/{prefix}").network)
+    return DEFAULT_IP_RANGE
+
+
+class NetworkScannerConfigFlow(ConfigFlow, domain=DOMAIN):
+    """Set up and reconfigure Network Scanner entries."""
+
+    VERSION = 2
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(
+        config_entry: NetworkScannerConfigEntry,
+    ) -> NetworkScannerOptionsFlow:
+        """Return the options flow."""
+        return NetworkScannerOptionsFlow()
+
+    # Set when a range overlaps another entry: finishes the flow once confirmed.
+    _finish: Callable[[], ConfigFlowResult] | None = None
+    _overlap_placeholders: dict[str, str] | None = None
+
+    async def async_step_user(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Add a range to scan."""
+        errors: dict[str, str] = {}
+        placeholders: dict[str, str] = {}
 
         if user_input is not None:
-            return self.async_create_entry(title="Network Scanner", data=user_input)
+            targets = _validate_ip_range(user_input, errors)
+            devices = _validate_devices(user_input, errors, placeholders)
+            if targets is not None and not errors:
+                await self.async_set_unique_id(range_unique_id(targets))
+                self._abort_if_unique_id_configured()
+                if not await self.hass.async_add_executor_job(check_nmap_installed):
+                    return self.async_abort(reason="nmap_not_found")
+                ip_range = " ".join(targets)
+                return await self._async_finish_unless_overlapping(
+                    targets,
+                    partial(
+                        self.async_create_entry,
+                        title=ip_range,
+                        data={CONF_IP_RANGE: ip_range},
+                        options={**DEFAULT_OPTIONS, CONF_DEVICES: devices},
+                    ),
+                )
 
-        data_schema_dict = {
-            vol.Required("ip_range", description={"suggested_value": yaml_config.get("ip_range", "192.168.1.0/24")}): str
+        suggested = user_input or {
+            CONF_IP_RANGE: await _async_suggest_ip_range(self.hass)
         }
-
-        # Add mac mappings with values from YAML if available
-        for i in range(1, 26):  # Ensure at least 25 entries
-            key = f"mac_mapping_{i}"
-            if key in yaml_config:
-                suggested_value = yaml_config.get(key)
-                _LOGGER.debug("YAML Config key: %s", suggested_value)
-            else:
-                suggested_value = None  # No value in YAML config
-            
-            # Add the optional field to the schema, with or without suggested_value
-            data_schema_dict[vol.Optional(key, description={"suggested_value": suggested_value})] = str
-
-        # Continue to add more mappings if available in the YAML config
-        i = 26
-        while True:
-            key = f"mac_mapping_{i}"
-            if key in yaml_config:
-                suggested_value = yaml_config.get(key)
-                _LOGGER.debug("YAML Config key: %s", suggested_value)
-                data_schema_dict[vol.Optional(key, description={"suggested_value": suggested_value})] = str
-                i += 1
-            else:
-                break  # Exit loop when no more mappings are found in the YAML config
-
-        _LOGGER.debug("schema: %s", format_dict_for_printing(data_schema_dict))
-        data_schema = vol.Schema(data_schema_dict)
-
         return self.async_show_form(
             step_id="user",
-            data_schema=data_schema,
+            data_schema=self.add_suggested_values_to_schema(USER_SCHEMA, suggested),
             errors=errors,
-            description_placeholders={"description": "Enter the IP range and MAC mappings"}
+            description_placeholders=placeholders,
+        )
+
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Change the range of an existing entry."""
+        entry = self._get_reconfigure_entry()
+        errors: dict[str, str] = {}
+
+        if user_input is not None:
+            targets = _validate_ip_range(user_input, errors)
+            if targets is not None:
+                unique_id = range_unique_id(targets)
+                if unique_id != entry.unique_id:
+                    await self.async_set_unique_id(unique_id)
+                    self._abort_if_unique_id_configured()
+                ip_range = " ".join(targets)
+                # Keep a custom title; follow the range if the title is the range.
+                title = (
+                    ip_range
+                    if entry.title == entry.data[CONF_IP_RANGE]
+                    else entry.title
+                )
+                return await self._async_finish_unless_overlapping(
+                    targets,
+                    partial(
+                        self.async_update_reload_and_abort,
+                        entry,
+                        unique_id=unique_id,
+                        title=title,
+                        data_updates={CONF_IP_RANGE: ip_range},
+                    ),
+                    ignore_entry_id=entry.entry_id,
+                )
+
+        return self.async_show_form(
+            step_id="reconfigure",
+            data_schema=self.add_suggested_values_to_schema(
+                RECONFIGURE_SCHEMA, user_input or entry.data
+            ),
+            errors=errors,
+        )
+
+    async def async_step_confirm_overlap(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Ask before scanning addresses another entry already scans."""
+        if user_input is not None and self._finish is not None:
+            return self._finish()
+        return self.async_show_form(
+            step_id="confirm_overlap",
+            description_placeholders=self._overlap_placeholders,
+        )
+
+    async def _async_finish_unless_overlapping(
+        self,
+        targets: list[str],
+        finish: Callable[[], ConfigFlowResult],
+        *,
+        ignore_entry_id: str | None = None,
+    ) -> ConfigFlowResult:
+        """Finish now, or ask first if another entry already scans these addresses.
+
+        Typically someone upgrading from 1.x follows Home Assistant's "set up the
+        integration" advice in the YAML notice and adds their network a second
+        time, although their entry was already migrated.
+        """
+        addresses = target_addresses(targets)
+        overlapping = []
+        for entry in self._async_current_entries(include_ignore=False):
+            if entry.entry_id == ignore_entry_id:
+                continue
+            try:
+                existing = parse_targets(entry.data.get(CONF_IP_RANGE, ""))
+            except InvalidTargetError:
+                continue  # A 1.x range 2.0 can't parse, such as a hostname.
+            if not addresses.isdisjoint(target_addresses(existing)):
+                overlapping.append(f"{entry.title} ({entry.data[CONF_IP_RANGE]})")
+
+        if not overlapping:
+            return finish()
+        self._finish = finish
+        self._overlap_placeholders = {
+            "ip_range": " ".join(targets),
+            "entries": ", ".join(overlapping),
+        }
+        return await self.async_step_confirm_overlap()
+
+
+class NetworkScannerOptionsFlow(OptionsFlowWithReload):
+    """Change the device list, scan interval and nmap arguments.
+
+    Saving reloads the entry, which starts a fresh scan with the new settings.
+    """
+
+    async def async_step_init(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Manage the options."""
+        errors: dict[str, str] = {}
+        placeholders: dict[str, str] = {}
+
+        if user_input is not None:
+            devices = _validate_devices(user_input, errors, placeholders)
+            extra_arguments = user_input.get(CONF_EXTRA_ARGUMENTS, "").strip()
+            try:
+                parse_extra_arguments(extra_arguments)
+            except InvalidArgumentsError:
+                errors[CONF_EXTRA_ARGUMENTS] = "invalid_arguments"
+            if not errors:
+                return self.async_create_entry(
+                    data={
+                        CONF_DEVICES: devices,
+                        CONF_SCAN_INTERVAL: int(user_input[CONF_SCAN_INTERVAL]),
+                        CONF_EXTRA_ARGUMENTS: extra_arguments,
+                    }
+                )
+
+        return self.async_show_form(
+            step_id="init",
+            data_schema=self.add_suggested_values_to_schema(
+                OPTIONS_SCHEMA, user_input or self.config_entry.options
+            ),
+            errors=errors,
+            description_placeholders=placeholders,
         )

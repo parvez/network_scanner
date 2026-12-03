@@ -1,2 +1,39 @@
 """Constants for the Network Scanner integration."""
-DOMAIN = "network_scanner"
+
+from __future__ import annotations
+
+from typing import Final
+
+DOMAIN: Final = "network_scanner"
+
+# Config entry data
+CONF_IP_RANGE: Final = "ip_range"
+
+# Config entry options
+CONF_DEVICES: Final = "devices"
+CONF_SCAN_INTERVAL: Final = "scan_interval"
+CONF_EXTRA_ARGUMENTS: Final = "extra_arguments"
+
+DEFAULT_IP_RANGE: Final = "192.168.1.0/24"
+DEFAULT_SCAN_INTERVAL: Final = 900  # seconds (15 minutes)
+MIN_SCAN_INTERVAL: Final = 60
+MAX_SCAN_INTERVAL: Final = 86400
+
+DEFAULT_OPTIONS: Final = {
+    CONF_DEVICES: "",
+    CONF_SCAN_INTERVAL: DEFAULT_SCAN_INTERVAL,
+    CONF_EXTRA_ARGUMENTS: "",
+}
+
+# Largest number of addresses a single entry may scan (a /16).
+MAX_ADDRESSES: Final = 65536
+
+# Hard limit for a single nmap run, so a hung scan can't block updates forever.
+SCAN_TIMEOUT: Final = 600
+
+UNKNOWN_DEVICE: Final = "Unknown Device"
+UNKNOWN_VENDOR: Final = "Unknown"
+
+ATTR_DEVICES: Final = "devices"
+
+ISSUE_MISSING_MAC: Final = "missing_mac_addresses"

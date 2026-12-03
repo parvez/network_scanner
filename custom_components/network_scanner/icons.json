@@ -1,0 +1,17 @@
+{
+  "entity": {
+    "button": {
+      "scan_now": {
+        "default": "mdi:radar"
+      }
+    },
+    "sensor": {
+      "devices": {
+        "default": "mdi:lan"
+      },
+      "last_scan": {
+        "default": "mdi:clock-check-outline"
+      }
+    }
+  }
+}
