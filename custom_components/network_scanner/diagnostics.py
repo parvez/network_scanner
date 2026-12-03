@@ -1,0 +1,49 @@
+"""Diagnostics for the Network Scanner integration."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from homeassistant.components.diagnostics import async_redact_data
+from homeassistant.core import HomeAssistant
+
+from .const import CONF_DEVICES
+from .coordinator import NetworkScannerConfigEntry
+
+# Device names and MAC addresses identify people's devices; IPs and vendors
+# are kept because they're what's needed to debug a scan.
+TO_REDACT = {CONF_DEVICES, "mac", "name", "hostname"}
+
+
+async def async_get_config_entry_diagnostics(
+    hass: HomeAssistant, entry: NetworkScannerConfigEntry
+) -> dict[str, Any]:
+    """Return diagnostics for a config entry."""
+    coordinator = entry.runtime_data
+    result = coordinator.data
+    return {
+        "entry": {
+            "data": dict(entry.data),
+            "options": async_redact_data(dict(entry.options), TO_REDACT),
+        },
+        "nmap_version": coordinator.scanner.nmap_version,
+        "nmap_arguments": coordinator.scanner.arguments,
+        "known_devices": len(coordinator.known_devices),
+        "last_update_success": coordinator.last_update_success,
+        "last_exception": repr(coordinator.last_exception)
+        if coordinator.last_exception
+        else None,
+        "last_scan": None
+        if result is None
+        else {
+            "finished": result.finished.isoformat(),
+            "devices_found": len(result.devices),
+            "known_devices_found": sum(
+                1
+                for device in result.devices
+                if device["mac"] in coordinator.known_devices
+            ),
+            "hosts_without_mac": result.hosts_without_mac,
+            "devices": async_redact_data(result.devices, TO_REDACT),
+        },
+    }

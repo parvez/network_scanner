@@ -1,0 +1,90 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Add a network to scan",
+        "description": "Network Scanner finds the devices on a network with an nmap ping scan. You can change the device list, scan interval and nmap options later under **Configure**.",
+        "data": {
+          "ip_range": "IP range",
+          "devices": "Known devices"
+        },
+        "data_description": {
+          "ip_range": "One or more IPv4 ranges separated by spaces, for example `192.168.1.0/24` or `192.168.1.1-254 10.0.0.0/24`. Up to 65,536 addresses.",
+          "devices": "Optional. One device per line as `MAC;name;type`, for example `bc:14:14:f1:81:1b;Brother Printer;Printer`. Lines starting with `#` are ignored."
+        }
+      },
+      "reconfigure": {
+        "title": "Change the IP range",
+        "data": {
+          "ip_range": "IP range"
+        },
+        "data_description": {
+          "ip_range": "One or more IPv4 ranges separated by spaces, for example `192.168.1.0/24` or `192.168.1.1-254 10.0.0.0/24`. Up to 65,536 addresses."
+        }
+      }
+    },
+    "error": {
+      "invalid_ip_range": "Enter IPv4 ranges like 192.168.1.0/24 or 192.168.1.1-254, separated by spaces.",
+      "ip_range_too_large": "That range has more than 65,536 addresses. Use a smaller range, such as a /24.",
+      "invalid_devices": "These lines aren't in `MAC;name;type` form or have an invalid MAC address: {lines}"
+    },
+    "abort": {
+      "already_configured": "This IP range is already being scanned.",
+      "nmap_not_found": "nmap isn't installed or can't be run on this Home Assistant system. Install nmap and try again.",
+      "reconfigure_successful": "The IP range was updated."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Network Scanner options",
+        "data": {
+          "devices": "Known devices",
+          "scan_interval": "Scan interval",
+          "extra_arguments": "Extra nmap arguments"
+        },
+        "data_description": {
+          "devices": "One device per line as `MAC;name;type`, for example `bc:14:14:f1:81:1b;Brother Printer;Printer`. Lines starting with `#` are ignored.",
+          "scan_interval": "Seconds between the end of one scan and the start of the next (60 to 86,400).",
+          "extra_arguments": "Optional, added after `-sn`. For example `-T4 --host-timeout 5s` for faster scans. Options that read or write files or run scripts aren't allowed."
+        }
+      }
+    },
+    "error": {
+      "invalid_devices": "These lines aren't in `MAC;name;type` form or have an invalid MAC address: {lines}",
+      "invalid_arguments": "These arguments have unbalanced quotes, or include an option that reads or writes files or runs scripts."
+    }
+  },
+  "entity": {
+    "button": {
+      "scan_now": {
+        "name": "Scan now"
+      }
+    },
+    "sensor": {
+      "devices": {
+        "name": "Devices"
+      },
+      "last_scan": {
+        "name": "Last scan"
+      }
+    }
+  },
+  "issues": {
+    "missing_mac_addresses": {
+      "title": "Network Scanner can't see MAC addresses",
+      "description": "The last scan of {title} found {count} devices but couldn't read any of their MAC addresses, so none of them are counted.\n\nnmap only reports MAC addresses when it runs with root privileges and the range is on the same local network as Home Assistant. Home Assistant OS meets both. On other installation types, run Home Assistant with the privileges nmap needs, or scan a range on the local network."
+    }
+  },
+  "exceptions": {
+    "nmap_not_found": {
+      "message": "nmap isn't installed or can't be run on this Home Assistant system."
+    },
+    "invalid_arguments": {
+      "message": "The extra nmap argument {argument} isn't allowed. Change it under Configure."
+    },
+    "scan_failed": {
+      "message": "The network scan failed: {error}"
+    }
+  }
+}

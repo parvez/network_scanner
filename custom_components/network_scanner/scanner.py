@@ -1,0 +1,270 @@
+"""nmap scanning and input parsing for the Network Scanner integration.
+
+Nothing in this module imports Home Assistant. The parsing helpers are pure
+functions, and NmapScanner is blocking: create it and call its methods from the
+executor only.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+import ipaddress
+import re
+import shlex
+import string
+import threading
+
+import nmap
+
+from .const import MAX_ADDRESSES, SCAN_TIMEOUT
+
+# Always a ping scan: the integration discovers hosts, it never port scans.
+BASE_ARGUMENTS = ("-sn",)
+
+# nmap options that read or write files or run scripts. They have no place in a
+# presence scan and would let the options form touch the filesystem.
+_FORBIDDEN_ARGUMENT_PREFIXES = (
+    "-o",
+    "-i",
+    "--append-output",
+    "--datadir",
+    "--excludefile",
+    "--resume",
+    "--script",
+    "--servicedb",
+    "--stylesheet",
+    "--versiondb",
+)
+
+_OCTET_PART = re.compile(r"(\d{1,3})(?:-(\d{1,3}))?")
+_MAC_SEPARATORS = re.compile(r"[\s:.\-]")
+
+
+class InvalidTargetError(ValueError):
+    """Raised when an IP range can't be scanned.
+
+    ``reason`` is the config flow error key.
+    """
+
+    def __init__(self, reason: str) -> None:
+        """Initialize the error."""
+        super().__init__(reason)
+        self.reason = reason
+
+
+class InvalidArgumentsError(ValueError):
+    """Raised when extra nmap arguments are malformed or not allowed."""
+
+
+@dataclass(frozen=True, slots=True)
+class KnownDevice:
+    """A device the user has named in the device list."""
+
+    name: str
+    type: str
+
+
+@dataclass(frozen=True, slots=True)
+class ScannedHost:
+    """A host that answered the ping scan."""
+
+    ip: str
+    mac: str | None
+    vendor: str | None
+    hostname: str | None
+
+
+def normalize_mac(value: str) -> str | None:
+    """Return ``value`` as an upper-case, colon-separated MAC, or None if invalid.
+
+    Accepts the common notations: ``aa:bb:cc:dd:ee:ff``, ``AA-BB-CC-DD-EE-FF``,
+    ``aabb.ccdd.eeff`` and ``aabbccddeeff``.
+    """
+    digits = _MAC_SEPARATORS.sub("", value).upper()
+    if len(digits) != 12 or any(char not in string.hexdigits for char in digits):
+        return None
+    return ":".join(digits[index : index + 2] for index in range(0, 12, 2))
+
+
+def parse_device_list(text: str) -> tuple[dict[str, KnownDevice], list[int]]:
+    """Parse the device list into known devices keyed by normalized MAC.
+
+    One device per line as ``mac;name;type`` (type optional). Blank lines and
+    lines starting with ``#`` are ignored. Returns the devices and the 1-based
+    numbers of lines that couldn't be parsed, so the caller decides whether bad
+    lines are an error (the options form) or a warning (at runtime).
+    """
+    devices: dict[str, KnownDevice] = {}
+    bad_lines: list[int] = []
+    for number, raw_line in enumerate(text.splitlines(), start=1):
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        parts = [part.strip() for part in line.split(";")]
+        mac = normalize_mac(parts[0])
+        if mac is None or len(parts) < 2 or not parts[1]:
+            bad_lines.append(number)
+            continue
+        devices[mac] = KnownDevice(
+            name=parts[1], type=parts[2] if len(parts) > 2 else ""
+        )
+    return devices, bad_lines
+
+
+def _count_octet(spec: str) -> int:
+    """Count the values an nmap octet spec like ``1``, ``1-254`` or ``1,5,10-20`` covers."""
+    total = 0
+    for part in spec.split(","):
+        match = _OCTET_PART.fullmatch(part)
+        if match is None:
+            raise InvalidTargetError("invalid_ip_range")
+        low = int(match[1])
+        high = int(match[2]) if match[2] is not None else low
+        if not low <= high <= 255:
+            raise InvalidTargetError("invalid_ip_range")
+        total += high - low + 1
+    return total
+
+
+def parse_targets(value: str) -> list[str]:
+    """Validate and normalize the IP range field.
+
+    Accepts IPv4 targets separated by whitespace: CIDR networks
+    (``192.168.1.0/24``), single addresses, and nmap octet ranges
+    (``192.168.1.1-254``, ``10.0.0-1.1,5``). Raises InvalidTargetError with
+    ``invalid_ip_range`` or ``ip_range_too_large``.
+    """
+    tokens = value.split()
+    if not tokens:
+        raise InvalidTargetError("invalid_ip_range")
+
+    targets: list[str] = []
+    total = 0
+    for token in tokens:
+        if "/" in token:
+            try:
+                network = ipaddress.IPv4Network(token, strict=False)
+            except ValueError as err:
+                raise InvalidTargetError("invalid_ip_range") from err
+            total += network.num_addresses
+            targets.append(str(network))
+            continue
+
+        octets = token.split(".")
+        if len(octets) != 4:
+            raise InvalidTargetError("invalid_ip_range")
+        count = 1
+        for octet in octets:
+            count *= _count_octet(octet)
+        total += count
+        if count > 1:
+            # nmap range syntax is kept exactly as typed.
+            targets.append(token)
+            continue
+        try:
+            targets.append(str(ipaddress.IPv4Address(token)))
+        except ValueError as err:  # e.g. leading zeros
+            raise InvalidTargetError("invalid_ip_range") from err
+
+    if total > MAX_ADDRESSES:
+        raise InvalidTargetError("ip_range_too_large")
+    return targets
+
+
+def range_unique_id(targets: list[str]) -> str:
+    """Return the config entry unique ID for parsed targets.
+
+    Sorted, so the same networks entered in a different order still count as
+    the same range.
+    """
+    return " ".join(sorted(targets))
+
+
+def parse_extra_arguments(value: str) -> list[str]:
+    """Split and check user-supplied nmap arguments.
+
+    Raises InvalidArgumentsError for unbalanced quotes or options that read or
+    write files or run scripts.
+    """
+    try:
+        arguments = shlex.split(value)
+    except ValueError as err:
+        raise InvalidArgumentsError(str(err)) from err
+    for argument in arguments:
+        if argument.startswith(_FORBIDDEN_ARGUMENT_PREFIXES):
+            raise InvalidArgumentsError(argument)
+    return arguments
+
+
+def _ip_sort_key(host: ScannedHost) -> ipaddress.IPv4Address:
+    return ipaddress.IPv4Address(host.ip)
+
+
+class NmapScanner:
+    """Blocking python-nmap wrapper; one per config entry.
+
+    Creating it runs ``nmap -V`` and raises ``nmap.PortScannerError`` when nmap
+    isn't installed.
+    """
+
+    def __init__(self, targets: str, extra_arguments: list[str]) -> None:
+        """Initialize the scanner."""
+        self._targets = targets
+        self._arguments = shlex.join([*BASE_ARGUMENTS, *extra_arguments])
+        self._nmap = nmap.PortScanner()
+        # python-nmap keeps results on the instance, so scans must not overlap
+        # (for example a scheduled scan and a "Scan now" press).
+        self._lock = threading.Lock()
+
+    @property
+    def nmap_version(self) -> str:
+        """Return the installed nmap version."""
+        return ".".join(str(part) for part in self._nmap.nmap_version())
+
+    @property
+    def arguments(self) -> str:
+        """Return the nmap arguments used for each scan."""
+        return self._arguments
+
+    def scan(self) -> list[ScannedHost]:
+        """Run one ping scan and return the hosts that answered, sorted by IP."""
+        with self._lock:
+            self._nmap.scan(
+                hosts=self._targets, arguments=self._arguments, timeout=SCAN_TIMEOUT
+            )
+            hosts: list[ScannedHost] = []
+            for address in self._nmap.all_hosts():
+                result = self._nmap[address]
+                ip = result.get("addresses", {}).get("ipv4")
+                if not ip:
+                    continue
+                mac = normalize_mac(result["addresses"].get("mac", ""))
+                vendor = None
+                if mac is not None:
+                    vendor = next(
+                        (
+                            name
+                            for vendor_mac, name in result.get("vendor", {}).items()
+                            if normalize_mac(vendor_mac) == mac
+                        ),
+                        None,
+                    )
+                hosts.append(
+                    ScannedHost(
+                        ip=ip,
+                        mac=mac,
+                        vendor=vendor,
+                        hostname=result.hostname() or None,
+                    )
+                )
+        hosts.sort(key=_ip_sort_key)
+        return hosts
+
+
+def check_nmap_installed() -> bool:
+    """Return True if the nmap binary can be found and run."""
+    try:
+        nmap.PortScanner()
+    except nmap.PortScannerError:
+        return False
+    return True
