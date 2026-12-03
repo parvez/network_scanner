@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import ipaddress
+import itertools
 import re
 import shlex
 import string
@@ -111,9 +112,9 @@ def parse_device_list(text: str) -> tuple[dict[str, KnownDevice], list[int]]:
     return devices, bad_lines
 
 
-def _count_octet(spec: str) -> int:
-    """Count the values an nmap octet spec like ``1``, ``1-254`` or ``1,5,10-20`` covers."""
-    total = 0
+def _octet_values(spec: str) -> list[int]:
+    """Return the values an nmap octet spec like ``1``, ``1-254`` or ``1,5,10-20`` covers."""
+    values: set[int] = set()
     for part in spec.split(","):
         match = _OCTET_PART.fullmatch(part)
         if match is None:
@@ -122,8 +123,8 @@ def _count_octet(spec: str) -> int:
         high = int(match[2]) if match[2] is not None else low
         if not low <= high <= 255:
             raise InvalidTargetError("invalid_ip_range")
-        total += high - low + 1
-    return total
+        values.update(range(low, high + 1))
+    return sorted(values)
 
 
 def parse_targets(value: str) -> list[str]:
@@ -155,7 +156,7 @@ def parse_targets(value: str) -> list[str]:
             raise InvalidTargetError("invalid_ip_range")
         count = 1
         for octet in octets:
-            count *= _count_octet(octet)
+            count *= len(_octet_values(octet))
         total += count
         if count > 1:
             # nmap range syntax is kept exactly as typed.
@@ -169,6 +170,28 @@ def parse_targets(value: str) -> list[str]:
     if total > MAX_ADDRESSES:
         raise InvalidTargetError("ip_range_too_large")
     return targets
+
+
+def target_addresses(targets: list[str]) -> set[int]:
+    """Return every address that targets from parse_targets cover, as integers.
+
+    Used to spot ranges that overlap; parse_targets caps the total at
+    MAX_ADDRESSES, so the set stays small.
+    """
+    addresses: set[int] = set()
+    for target in targets:
+        if "/" in target:
+            network = ipaddress.IPv4Network(target)
+            addresses.update(
+                range(int(network.network_address), int(network.broadcast_address) + 1)
+            )
+            continue
+        octets = [_octet_values(octet) for octet in target.split(".")]
+        addresses.update(
+            first << 24 | second << 16 | third << 8 | fourth
+            for first, second, third, fourth in itertools.product(*octets)
+        )
+    return addresses
 
 
 def range_unique_id(targets: list[str]) -> str:

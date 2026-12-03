@@ -196,6 +196,70 @@ async def test_user_flow_already_configured_other_order(
     assert result["reason"] == "already_configured"
 
 
+async def test_user_flow_overlapping_range(
+    hass: HomeAssistant, fake_nmap: FakeNmap
+) -> None:
+    """Adding a range another entry already covers asks for confirmation first.
+
+    This is what happens when someone upgrading from 1.x follows the YAML
+    notice's "set up the integration" link although their entry was migrated.
+    """
+    MockConfigEntry(
+        domain=DOMAIN,
+        version=2,
+        title="Network Scanner",
+        unique_id="10.100.1.1-255",
+        data={CONF_IP_RANGE: "10.100.1.1-255"},
+    ).add_to_hass(hass)
+
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_IP_RANGE: "10.100.1.0/24"}
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "confirm_overlap"
+    assert result["description_placeholders"] == {
+        "ip_range": "10.100.1.0/24",
+        "entries": "Network Scanner (10.100.1.1-255)",
+    }
+    assert len(hass.config_entries.async_entries(DOMAIN)) == 1
+
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"] == {CONF_IP_RANGE: "10.100.1.0/24"}
+    assert len(hass.config_entries.async_entries(DOMAIN)) == 2
+
+
+async def test_user_flow_separate_ranges_need_no_confirmation(
+    hass: HomeAssistant, fake_nmap: FakeNmap
+) -> None:
+    """Ranges that don't share addresses are added straight away."""
+    for unique_id, ip_range in (
+        ("10.100.1.0/25", "10.100.1.0/25"),
+        # 1.x ranges 2.0 can't parse are ignored, not treated as overlapping.
+        (None, "router.lan"),
+    ):
+        MockConfigEntry(
+            domain=DOMAIN,
+            version=2,
+            title=ip_range,
+            unique_id=unique_id,
+            data={CONF_IP_RANGE: ip_range},
+        ).add_to_hass(hass)
+
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_IP_RANGE: "10.100.1.128-255"}
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+
+
 async def test_user_flow_nmap_missing(hass: HomeAssistant, fake_nmap: FakeNmap) -> None:
     """Setup stops with a clear reason when nmap isn't installed."""
     fake_nmap.installed = False
@@ -292,6 +356,42 @@ async def test_reconfigure_to_existing_range(
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "already_configured"
     assert config_entry.data == {CONF_IP_RANGE: IP_RANGE}
+
+
+async def test_reconfigure_overlapping_range(
+    hass: HomeAssistant, fake_nmap: FakeNmap, config_entry: MockConfigEntry
+) -> None:
+    """Changing to a range another entry covers asks first; its own range doesn't count."""
+    MockConfigEntry(
+        domain=DOMAIN,
+        version=2,
+        title="Office",
+        unique_id="10.0.0.0/24",
+        data={CONF_IP_RANGE: "10.0.0.0/24"},
+    ).add_to_hass(hass)
+    await setup_entry(hass, config_entry)
+
+    # Widening its own range (192.168.1.0/24 -> 192.168.0.0/23) isn't an overlap.
+    result = await config_entry.start_reconfigure_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_IP_RANGE: "192.168.0.0/23"}
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert result["reason"] == "reconfigure_successful"
+
+    result = await config_entry.start_reconfigure_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_IP_RANGE: "10.0.0.128/25"}
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "confirm_overlap"
+    assert result["description_placeholders"]["entries"] == "Office (10.0.0.0/24)"
+    assert config_entry.data == {CONF_IP_RANGE: "192.168.0.0/23"}
+
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert result["reason"] == "reconfigure_successful"
+    assert config_entry.data == {CONF_IP_RANGE: "10.0.0.128/25"}
 
 
 async def test_options_flow(

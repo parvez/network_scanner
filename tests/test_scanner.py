@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import ipaddress
+
 import pytest
 
 from custom_components.network_scanner.const import SCAN_TIMEOUT
@@ -16,6 +18,7 @@ from custom_components.network_scanner.scanner import (
     parse_device_list,
     parse_extra_arguments,
     parse_targets,
+    target_addresses,
 )
 
 from .conftest import FakeNmap, host
@@ -107,6 +110,46 @@ def test_parse_targets_invalid(value: str, reason: str) -> None:
     with pytest.raises(InvalidTargetError) as err:
         parse_targets(value)
     assert err.value.reason == reason
+
+
+def _ip(address: str) -> int:
+    return int(ipaddress.IPv4Address(address))
+
+
+def test_target_addresses() -> None:
+    """Targets expand to the addresses nmap would scan."""
+    assert target_addresses(["10.0.0.0/30"]) == {
+        _ip("10.0.0.0"),
+        _ip("10.0.0.1"),
+        _ip("10.0.0.2"),
+        _ip("10.0.0.3"),
+    }
+    assert target_addresses(["10.0.0-1.5,7"]) == {
+        _ip("10.0.0.5"),
+        _ip("10.0.0.7"),
+        _ip("10.0.1.5"),
+        _ip("10.0.1.7"),
+    }
+    assert target_addresses(["192.168.1.9"]) == {_ip("192.168.1.9")}
+    assert len(target_addresses(["10.100.1.1-255"])) == 255
+    assert len(target_addresses(parse_targets("10.0.0.0/16"))) == 65536
+
+
+@pytest.mark.parametrize(
+    ("first", "second", "overlap"),
+    [
+        ("10.100.1.0/24", "10.100.1.1-255", True),
+        ("10.100.1.0/24", "10.100.1.200", True),
+        ("10.100.1.0/25", "10.100.1.128-255", False),
+        ("192.168.1.0/24", "10.0.0.0/24 192.168.2.0/24", False),
+    ],
+)
+def test_target_overlap(first: str, second: str, overlap: bool) -> None:
+    """Overlapping ranges share addresses; neighbours don't."""
+    shared = target_addresses(parse_targets(first)) & target_addresses(
+        parse_targets(second)
+    )
+    assert bool(shared) is overlap
 
 
 def test_parse_extra_arguments() -> None:
