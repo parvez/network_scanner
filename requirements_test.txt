@@ -1,0 +1,2 @@
+pytest-homeassistant-custom-component==0.13.316
+python-nmap==0.7.1

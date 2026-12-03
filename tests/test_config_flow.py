@@ -1,0 +1,387 @@
+"""Tests for the Network Scanner config, reconfigure and options flows."""
+
+from __future__ import annotations
+
+from unittest.mock import patch
+
+import pytest
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from homeassistant.config_entries import SOURCE_USER, ConfigEntryState
+from homeassistant.core import HomeAssistant
+from homeassistant.data_entry_flow import FlowResultType
+
+from custom_components.network_scanner.config_flow import _async_suggest_ip_range
+from custom_components.network_scanner.const import (
+    CONF_DEVICES,
+    CONF_EXTRA_ARGUMENTS,
+    CONF_IP_RANGE,
+    CONF_SCAN_INTERVAL,
+    DOMAIN,
+)
+
+from .conftest import IP_RANGE, FakeNmap, setup_entry
+
+# Imported before the autouse fixture replaces it on the module.
+SUGGEST = _async_suggest_ip_range
+
+
+def _adapter(
+    address: str, prefix: int, *, default: bool = True, enabled: bool = True
+) -> dict:
+    return {
+        "name": "eth0",
+        "index": 1,
+        "enabled": enabled,
+        "auto": True,
+        "default": default,
+        "ipv4": [{"address": address, "network_prefix": prefix}],
+        "ipv6": [],
+    }
+
+
+@pytest.mark.parametrize(
+    ("adapters", "expected"),
+    [
+        ([_adapter("192.168.50.17", 24)], "192.168.50.0/24"),
+        # Large networks are narrowed to the /24 around Home Assistant.
+        ([_adapter("10.1.2.3", 8)], "10.1.2.0/24"),
+        ([_adapter("172.16.5.9", 28)], "172.16.5.0/28"),
+        (
+            [_adapter("192.168.9.9", 24, default=False), _adapter("10.0.0.5", 24)],
+            "10.0.0.0/24",
+        ),
+        ([_adapter("169.254.1.1", 16)], "192.168.1.0/24"),
+        ([_adapter("192.168.9.9", 24, enabled=False)], "192.168.1.0/24"),
+        ([], "192.168.1.0/24"),
+    ],
+)
+async def test_suggested_ip_range(
+    hass: HomeAssistant, adapters: list[dict], expected: str
+) -> None:
+    """The setup form suggests Home Assistant's own subnet."""
+    with patch(
+        "custom_components.network_scanner.config_flow.async_get_adapters",
+        return_value=adapters,
+    ):
+        assert await SUGGEST(hass) == expected
+
+
+async def test_suggested_ip_range_error(hass: HomeAssistant) -> None:
+    """Problems reading adapters fall back to a common default."""
+    with patch(
+        "custom_components.network_scanner.config_flow.async_get_adapters",
+        side_effect=OSError,
+    ):
+        assert await SUGGEST(hass) == "192.168.1.0/24"
+
+
+async def test_user_flow(hass: HomeAssistant, fake_nmap: FakeNmap) -> None:
+    """A valid range creates an entry with default options."""
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER}
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "user"
+    assert result["errors"] == {}
+    # The detected subnet is offered as a suggestion.
+    schema_keys = {str(key): key for key in result["data_schema"].schema}
+    assert schema_keys[CONF_IP_RANGE].description == {"suggested_value": IP_RANGE}
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {
+            CONF_IP_RANGE: " 192.168.1.20/24  10.0.0.1-50 ",
+            CONF_DEVICES: "bc:14:14:f1:81:1b;Brother Printer;Printer\n",
+        },
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["title"] == "192.168.1.0/24 10.0.0.1-50"
+    assert result["data"] == {CONF_IP_RANGE: "192.168.1.0/24 10.0.0.1-50"}
+    assert result["options"] == {
+        CONF_DEVICES: "bc:14:14:f1:81:1b;Brother Printer;Printer",
+        CONF_SCAN_INTERVAL: 900,
+        CONF_EXTRA_ARGUMENTS: "",
+    }
+    entry = result["result"]
+    # The unique ID ignores order, so the same networks can't be added twice.
+    assert entry.unique_id == "10.0.0.1-50 192.168.1.0/24"
+    assert entry.state is ConfigEntryState.LOADED
+
+
+@pytest.mark.parametrize(
+    ("user_input", "errors", "placeholders"),
+    [
+        ({CONF_IP_RANGE: "192.168.1"}, {CONF_IP_RANGE: "invalid_ip_range"}, {}),
+        ({CONF_IP_RANGE: "10.0.0.0/8"}, {CONF_IP_RANGE: "ip_range_too_large"}, {}),
+        (
+            {
+                CONF_IP_RANGE: IP_RANGE,
+                CONF_DEVICES: "bc:14:14:f1:81:1b;Printer\nbad\n\nzz;Phone",
+            },
+            {CONF_DEVICES: "invalid_devices"},
+            {"lines": "2, 4"},
+        ),
+        # Leading blank lines still count, so the numbers match the text box.
+        (
+            {CONF_IP_RANGE: IP_RANGE, CONF_DEVICES: "\n\nbad"},
+            {CONF_DEVICES: "invalid_devices"},
+            {"lines": "3"},
+        ),
+    ],
+)
+async def test_user_flow_errors(
+    hass: HomeAssistant,
+    fake_nmap: FakeNmap,
+    user_input: dict[str, str],
+    errors: dict[str, str],
+    placeholders: dict[str, str],
+) -> None:
+    """Invalid input shows an error and keeps what was typed; fixing it succeeds."""
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], user_input
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == errors
+    assert result["description_placeholders"] == placeholders
+    schema_keys = {str(key): key for key in result["data_schema"].schema}
+    assert schema_keys[CONF_IP_RANGE].description == {
+        "suggested_value": user_input[CONF_IP_RANGE]
+    }
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_IP_RANGE: IP_RANGE}
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+
+
+async def test_user_flow_already_configured(
+    hass: HomeAssistant, fake_nmap: FakeNmap, config_entry: MockConfigEntry
+) -> None:
+    """The same range can't be added twice, even written differently."""
+    config_entry.add_to_hass(hass)
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_IP_RANGE: "192.168.1.99/24"}
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+
+
+async def test_user_flow_already_configured_other_order(
+    hass: HomeAssistant, fake_nmap: FakeNmap
+) -> None:
+    """The same networks in a different order count as the same range."""
+    MockConfigEntry(
+        domain=DOMAIN,
+        version=2,
+        unique_id="10.0.0.0/24 192.168.1.0/24",
+        data={CONF_IP_RANGE: "192.168.1.0/24 10.0.0.0/24"},
+    ).add_to_hass(hass)
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_IP_RANGE: "10.0.0.0/24 192.168.1.0/24"}
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+
+
+async def test_user_flow_nmap_missing(hass: HomeAssistant, fake_nmap: FakeNmap) -> None:
+    """Setup stops with a clear reason when nmap isn't installed."""
+    fake_nmap.installed = False
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_IP_RANGE: IP_RANGE}
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "nmap_not_found"
+
+
+async def test_reconfigure(
+    hass: HomeAssistant, fake_nmap: FakeNmap, config_entry: MockConfigEntry
+) -> None:
+    """Changing the range updates data, unique ID and title, then rescans."""
+    await setup_entry(hass, config_entry)
+    fake_nmap.scans.clear()
+
+    result = await config_entry.start_reconfigure_flow(hass)
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "reconfigure"
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_IP_RANGE: "not a range"}
+    )
+    assert result["errors"] == {CONF_IP_RANGE: "invalid_ip_range"}
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_IP_RANGE: "10.0.0.0/24"}
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reconfigure_successful"
+    assert config_entry.data == {CONF_IP_RANGE: "10.0.0.0/24"}
+    assert config_entry.unique_id == "10.0.0.0/24"
+    assert config_entry.title == "10.0.0.0/24"
+    assert config_entry.state is ConfigEntryState.LOADED
+    assert fake_nmap.scans[-1][0] == "10.0.0.0/24"
+
+
+async def test_reconfigure_keeps_custom_title(
+    hass: HomeAssistant, fake_nmap: FakeNmap, config_entry: MockConfigEntry
+) -> None:
+    """A title the user changed is left alone."""
+    config_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(config_entry, title="Home LAN")
+    await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    result = await config_entry.start_reconfigure_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_IP_RANGE: "10.0.0.0/24"}
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert result["reason"] == "reconfigure_successful"
+    assert config_entry.title == "Home LAN"
+
+
+async def test_reconfigure_same_range(
+    hass: HomeAssistant, fake_nmap: FakeNmap, config_entry: MockConfigEntry
+) -> None:
+    """Saving the current range again is allowed."""
+    await setup_entry(hass, config_entry)
+    result = await config_entry.start_reconfigure_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_IP_RANGE: IP_RANGE}
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert result["reason"] == "reconfigure_successful"
+    assert config_entry.unique_id == IP_RANGE
+
+
+async def test_reconfigure_to_existing_range(
+    hass: HomeAssistant, fake_nmap: FakeNmap, config_entry: MockConfigEntry
+) -> None:
+    """A range already used by another entry is refused."""
+    other = MockConfigEntry(
+        domain=DOMAIN,
+        version=2,
+        title="10.0.0.0/24",
+        unique_id="10.0.0.0/24",
+        data={CONF_IP_RANGE: "10.0.0.0/24"},
+    )
+    other.add_to_hass(hass)
+    await setup_entry(hass, config_entry)
+
+    result = await config_entry.start_reconfigure_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_IP_RANGE: "10.0.0.0/24"}
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+    assert config_entry.data == {CONF_IP_RANGE: IP_RANGE}
+
+
+async def test_options_flow(
+    hass: HomeAssistant, fake_nmap: FakeNmap, config_entry: MockConfigEntry
+) -> None:
+    """Saving options stores them and reloads with the new settings."""
+    await setup_entry(hass, config_entry)
+    coordinator_before = config_entry.runtime_data
+
+    result = await hass.config_entries.options.async_init(config_entry.entry_id)
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "init"
+    schema_keys = {str(key): key for key in result["data_schema"].schema}
+    assert schema_keys[CONF_DEVICES].description == {
+        "suggested_value": "bc:14:14:f1:81:1b;Brother Printer;Printer"
+    }
+
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {
+            CONF_DEVICES: "aa:bb:cc:00:00:09;Phone;Mobile",
+            CONF_SCAN_INTERVAL: 120.0,
+            CONF_EXTRA_ARGUMENTS: " -T4  --host-timeout 5s ",
+        },
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert config_entry.options == {
+        CONF_DEVICES: "aa:bb:cc:00:00:09;Phone;Mobile",
+        CONF_SCAN_INTERVAL: 120,
+        CONF_EXTRA_ARGUMENTS: "-T4  --host-timeout 5s",
+    }
+    coordinator = config_entry.runtime_data
+    assert coordinator is not coordinator_before
+    assert coordinator.update_interval.total_seconds() == 120
+    assert fake_nmap.scans[-1][1] == "-sn -T4 --host-timeout 5s"
+    devices = hass.states.get("sensor.network_scanner_devices").attributes["devices"]
+    assert {d["mac"]: d["name"] for d in devices}["AA:BB:CC:00:00:09"] == "Phone"
+
+
+async def test_options_flow_clear_fields(
+    hass: HomeAssistant, fake_nmap: FakeNmap, config_entry: MockConfigEntry
+) -> None:
+    """Clearing the optional fields (the form omits them) stores empty values."""
+    await setup_entry(hass, config_entry)
+    result = await hass.config_entries.options.async_init(config_entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {CONF_SCAN_INTERVAL: 900}
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert config_entry.options == {
+        CONF_DEVICES: "",
+        CONF_SCAN_INTERVAL: 900,
+        CONF_EXTRA_ARGUMENTS: "",
+    }
+
+
+@pytest.mark.parametrize(
+    ("user_input", "errors"),
+    [
+        (
+            {CONF_DEVICES: "nonsense", CONF_SCAN_INTERVAL: 900},
+            {CONF_DEVICES: "invalid_devices"},
+        ),
+        (
+            {CONF_SCAN_INTERVAL: 900, CONF_EXTRA_ARGUMENTS: "-oN /config/x.txt"},
+            {CONF_EXTRA_ARGUMENTS: "invalid_arguments"},
+        ),
+        (
+            {CONF_SCAN_INTERVAL: 900, CONF_EXTRA_ARGUMENTS: "--host-timeout '5s"},
+            {CONF_EXTRA_ARGUMENTS: "invalid_arguments"},
+        ),
+    ],
+)
+async def test_options_flow_errors(
+    hass: HomeAssistant,
+    fake_nmap: FakeNmap,
+    config_entry: MockConfigEntry,
+    user_input: dict[str, str],
+    errors: dict[str, str],
+) -> None:
+    """Invalid options are refused and nothing is saved."""
+    await setup_entry(hass, config_entry)
+    options_before = dict(config_entry.options)
+
+    result = await hass.config_entries.options.async_init(config_entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], user_input
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == errors
+    assert config_entry.options == options_before

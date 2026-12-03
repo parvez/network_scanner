@@ -1,0 +1,139 @@
+"""Fixtures for Network Scanner tests."""
+
+from __future__ import annotations
+
+from collections.abc import Generator
+from dataclasses import dataclass, field
+import threading
+from typing import Any
+from unittest.mock import patch
+
+import nmap
+import pytest
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from homeassistant.core import HomeAssistant
+
+from custom_components.network_scanner.const import (
+    CONF_DEVICES,
+    CONF_EXTRA_ARGUMENTS,
+    CONF_IP_RANGE,
+    CONF_SCAN_INTERVAL,
+    DOMAIN,
+)
+
+IP_RANGE = "192.168.1.0/24"
+
+
+def host(
+    ip: str,
+    mac: str | None = None,
+    vendor: str | None = None,
+    hostname: str = "",
+) -> dict[str, Any]:
+    """Return one host the way python-nmap reports it."""
+    addresses = {"ipv4": ip}
+    if mac:
+        addresses["mac"] = mac
+    return {
+        "addresses": addresses,
+        "vendor": {mac: vendor} if mac and vendor else {},
+        "hostnames": [{"name": hostname, "type": "PTR"}] if hostname else [],
+        "status": {"state": "up", "reason": "arp-response"},
+    }
+
+
+DEFAULT_HOSTS = {
+    "192.168.1.1": host("192.168.1.1", "AA:BB:CC:00:00:01", "Router Co", "router.lan"),
+    "192.168.1.10": host("192.168.1.10", "BC:14:14:F1:81:1B", "Brother"),
+    "192.168.1.9": host("192.168.1.9", "AA:BB:CC:00:00:09"),
+    # Home Assistant's own machine: nmap never reports its MAC.
+    "192.168.1.2": host("192.168.1.2"),
+}
+
+
+@dataclass
+class FakeNmap:
+    """Controls the fake nmap used by the tests."""
+
+    hosts: dict[str, dict[str, Any]] = field(
+        default_factory=lambda: dict(DEFAULT_HOSTS)
+    )
+    installed: bool = True
+    scan_error: Exception | None = None
+    # When set, scans wait for this event, to simulate a slow network.
+    release: threading.Event | None = None
+    scans: list[tuple[str, str, int]] = field(default_factory=list)
+
+
+@pytest.fixture(autouse=True)
+def auto_enable_custom_integrations(enable_custom_integrations: None) -> None:
+    """Load the integration from custom_components."""
+
+
+@pytest.fixture(autouse=True)
+def mock_suggested_range() -> Generator[None]:
+    """Don't read the test machine's network adapters."""
+    with patch(
+        "custom_components.network_scanner.config_flow._async_suggest_ip_range",
+        return_value=IP_RANGE,
+    ):
+        yield
+
+
+@pytest.fixture
+def fake_nmap() -> Generator[FakeNmap]:
+    """Replace python-nmap's PortScanner with a controllable fake."""
+    state = FakeNmap()
+
+    class FakePortScanner:
+        def __init__(self) -> None:
+            if not state.installed:
+                raise nmap.PortScannerError("nmap program was not found in path")
+            self._hosts: dict[str, dict[str, Any]] = {}
+
+        def nmap_version(self) -> tuple[int, int]:
+            return (7, 94)
+
+        def scan(self, hosts: str, arguments: str, timeout: int) -> None:
+            if state.release is not None:
+                state.release.wait(timeout=10)
+            state.scans.append((hosts, arguments, timeout))
+            if state.scan_error is not None:
+                raise state.scan_error
+            self._hosts = dict(state.hosts)
+
+        def all_hosts(self) -> list[str]:
+            return list(self._hosts)
+
+        def __getitem__(self, address: str) -> nmap.PortScannerHostDict:
+            return nmap.PortScannerHostDict(self._hosts[address])
+
+    with patch(
+        "custom_components.network_scanner.scanner.nmap.PortScanner", FakePortScanner
+    ):
+        yield state
+
+
+@pytest.fixture
+def config_entry() -> MockConfigEntry:
+    """Return a version 2 config entry."""
+    return MockConfigEntry(
+        domain=DOMAIN,
+        version=2,
+        title=IP_RANGE,
+        unique_id=IP_RANGE,
+        data={CONF_IP_RANGE: IP_RANGE},
+        options={
+            CONF_DEVICES: "bc:14:14:f1:81:1b;Brother Printer;Printer",
+            CONF_SCAN_INTERVAL: 900,
+            CONF_EXTRA_ARGUMENTS: "",
+        },
+    )
+
+
+async def setup_entry(hass: HomeAssistant, entry: MockConfigEntry) -> None:
+    """Add and set up an entry, waiting for the background first scan."""
+    entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)

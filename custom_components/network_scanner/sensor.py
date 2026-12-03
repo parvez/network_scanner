@@ -1,134 +1,90 @@
-import logging
-import nmap
-from datetime import timedelta
-from homeassistant.helpers.entity import Entity
-from .const import DOMAIN
+"""Sensors for the Network Scanner integration."""
 
-SCAN_INTERVAL = timedelta(minutes=15)
+from __future__ import annotations
 
-_LOGGER = logging.getLogger(__name__)
+from datetime import datetime
+from typing import Any
 
-class NetworkScanner(Entity):
-    """Representation of a Network Scanner."""
+from homeassistant.components.sensor import (
+    SensorDeviceClass,
+    SensorEntity,
+    SensorStateClass,
+)
+from homeassistant.const import EntityCategory
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-    def __init__(self, hass, ip_range, mac_mapping):
+from .const import ATTR_DEVICES
+from .coordinator import NetworkScannerConfigEntry, NetworkScannerCoordinator
+from .entity import NetworkScannerEntity
+
+# Scans run one at a time in the coordinator; entities only read results.
+PARALLEL_UPDATES = 0
+
+
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: NetworkScannerConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
+) -> None:
+    """Set up the sensors from a config entry."""
+    coordinator = entry.runtime_data
+    async_add_entities(
+        [
+            NetworkScannerDevicesSensor(coordinator),
+            NetworkScannerLastScanSensor(coordinator),
+        ]
+    )
+
+
+class NetworkScannerDevicesSensor(NetworkScannerEntity, SensorEntity):
+    """Number of devices found, with the device list as an attribute."""
+
+    _attr_translation_key = "devices"
+    _attr_native_unit_of_measurement = "Devices"
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    # The device list is often larger than the 16 KB the recorder stores per
+    # state. Keep it on the live state for dashboards, out of the database.
+    _unrecorded_attributes = frozenset({ATTR_DEVICES})
+
+    def __init__(self, coordinator: NetworkScannerCoordinator) -> None:
         """Initialize the sensor."""
-        self._state = None
-        self.hass = hass
-        self.ip_range = ip_range
-
-        _LOGGER.debug("mac_mapping unparsed: %s", mac_mapping)
-        self.mac_mapping = self.parse_mac_mapping(mac_mapping)
-        _LOGGER.debug("mac_mapping parsed: %s", mac_mapping)
-
-        self.nm = nmap.PortScanner()
-        _LOGGER.info("Network Scanner initialized")
+        super().__init__(coordinator, "devices")
 
     @property
-    def should_poll(self):
-        """Return True as updates are needed via polling."""
-        return True
+    def native_value(self) -> int | None:
+        """Return the number of devices found in the last scan."""
+        if self.coordinator.data is None:
+            return None
+        return len(self.coordinator.data.devices)
 
     @property
-    def unique_id(self):
-        """Return unique ID."""
-        return f"network_scanner_{self.ip_range}"
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Return the devices found in the last scan."""
+        if self.coordinator.data is None:
+            return {ATTR_DEVICES: []}
+        return {ATTR_DEVICES: self.coordinator.data.devices}
+
+
+class NetworkScannerLastScanSensor(NetworkScannerEntity, SensorEntity):
+    """When the last successful scan finished."""
+
+    _attr_translation_key = "last_scan"
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, coordinator: NetworkScannerCoordinator) -> None:
+        """Initialize the sensor."""
+        super().__init__(coordinator, "last_scan")
 
     @property
-    def name(self):
-        return 'Network Scanner'
+    def available(self) -> bool:
+        """Stay available after a failed scan so the last success stays visible."""
+        return self.coordinator.data is not None
 
     @property
-    def state(self):
-        return self._state
-
-    @property
-    def unit_of_measurement(self):
-        return 'Devices'
-
-    async def async_update(self):
-        """Fetch new state data for the sensor."""
-        try:
-            _LOGGER.debug("Scanning network")
-            devices = await self.hass.async_add_executor_job(self.scan_network)
-            self._state = len(devices)
-            self._attr_extra_state_attributes = {"devices": devices}
-        except Exception as e:
-            _LOGGER.error("Error updating network scanner: %s", e)
-
-    def parse_mac_mapping(self, mapping_string):
-        """Parse the MAC mapping string into a dictionary."""
-        mapping = {}
-        for line in mapping_string.split('\n'):
-            parts = line.split(';')
-            if len(parts) >= 3:
-                mapping[parts[0].lower()] = (parts[1], parts[2])
-        return mapping
-
-    def get_device_info_from_mac(self, mac_address):
-        """Retrieve device name and type from the MAC mapping."""
-        return self.mac_mapping.get(mac_address.lower(), ("Unknown Device", "Unknown Device"))
-
-    def scan_network(self):
-        """Scan the network and return device information."""
-        self.nm.scan(hosts=self.ip_range, arguments='-sn')
-        devices = []
-
-        for host in self.nm.all_hosts():
-            _LOGGER.debug("Found Host: %s", host)
-            if 'mac' in self.nm[host]['addresses']:
-                _LOGGER.debug("Found Mac: %s", self.nm[host]['addresses'])
-                ip = self.nm[host]['addresses']['ipv4']
-                mac = self.nm[host]['addresses']['mac']
-                vendor = "Unknown"
-                if 'vendor' in self.nm[host] and mac in self.nm[host]['vendor']:
-                    vendor = self.nm[host]['vendor'][mac]
-                hostname = self.nm[host].hostname()
-                device_name, device_type = self.get_device_info_from_mac(mac)
-                devices.append({
-                    "ip": ip,
-                    "mac": mac,
-                    "name": device_name,
-                    "type": device_type,
-                    "vendor": vendor,
-                    "hostname": hostname
-                })
-
-        # Sort the devices by IP address
-        devices.sort(key=lambda x: [int(num) for num in x['ip'].split('.')])
-        return devices
-
-async def async_setup_entry(hass, config_entry, async_add_entities):
-    """Set up the Network Scanner sensor from a config entry."""
-    ip_range = config_entry.data.get("ip_range")
-    _LOGGER.debug("ip_range: %s", config_entry.data.get("ip_range"))
-    
-    # Initialize mac_mappings list to ensure at least 25 entries
-    mac_mappings_list = []
-
-    # Ensure we have at least 25 entries, even if config is missing some
-    for i in range(25):
-        key = f"mac_mapping_{i+1}"
-        mac_mapping = config_entry.data.get(key, "")
-        mac_mappings_list.append(mac_mapping)
-        _LOGGER.debug("mac_mapping_%s: %s", i+1, mac_mapping)
-
-    # Continue adding additional mac mappings if present in the config
-    i = 25
-    while True:
-        key = f"mac_mapping_{i+1}"
-        if key in config_entry.data:
-            mac_mapping = config_entry.data.get(key)
-            mac_mappings_list.append(mac_mapping)
-            _LOGGER.debug("mac_mapping_%s: %s", i+1, mac_mapping)
-            i += 1
-        else:
-            break
-
-    # Combine mac mappings into a newline-separated string
-    mac_mappings = "\n".join(mac_mappings_list)
-    _LOGGER.debug("mac_mappings: %s", mac_mappings)
-
-    # Set up the network scanner entity
-    scanner = NetworkScanner(hass, ip_range, mac_mappings)
-    async_add_entities([scanner], True)
+    def native_value(self) -> datetime | None:
+        """Return when the last successful scan finished."""
+        if self.coordinator.data is None:
+            return None
+        return self.coordinator.data.finished
