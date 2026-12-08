@@ -2,7 +2,7 @@
 
 - Date: 2026-12-08
 - Status: draft, awaiting owner approval
-- Target version: 2.1.0
+- Target version: 2.1.0, released first as beta `v2.1.0-beta.1`
 
 ## Why
 
@@ -40,8 +40,9 @@ Today:
 - Dismissing or ignoring a device without naming it.
 - Forgetting remembered devices or clearing the memory (other than when the
   entry is deleted).
-- Alert channels other than the Home Assistant companion app in the shipped
-  blueprint. The event lets people build their own.
+- Alert channels other than the Home Assistant companion app. The event lets
+  people build their own.
+- Customizable alert wording.
 - An entity or device_tracker per scanned device.
 
 ## Anti-goals (a failure even if it technically works)
@@ -69,8 +70,8 @@ Today:
 ## Approaches
 
 - **A. Build it into the integration (chosen).** Persistent memory in Home
-  Assistant's storage, an event, a settings screen, an action, and a
-  blueprint for the phone alert. It is the only approach that meets all four
+  Assistant's storage, an event, a settings screen, an action, and the
+  phone alert. It is the only approach that meets all four
   goals.
 - **B. Automations and helpers only, no code changes.** Helpers can't hold a
   long device memory reliably (an `input_text` holds 255 characters), and
@@ -83,6 +84,16 @@ Today:
 
 The owner chose "both" (phone alert and settings screen) and left the how to
 Claude. Claude picked A.
+
+Within A, there were two ways to deliver the phone alert:
+
+- **A1. A blueprint** the owner imports and turns into an automation. Its
+  wording is editable, but setup happens outside the integration, and the
+  **Name it** button stops working after a timeout or a restart.
+- **A2. Built into the integration (chosen by the owner).** A phone picker in
+  Configure > Settings is the whole setup, and the reply is handled for as
+  long as Home Assistant runs. The wording is fixed. The event remains for
+  anyone who wants their own alert.
 
 ## Design
 
@@ -159,21 +170,39 @@ Name a new device
                                                         [ Submit ]
 ```
 
-### 6. Blueprint `blueprints/automation/network_scanner/new_device_alert.yaml`
+### 6. Phone alerts, built in
 
-- Inputs: the phone (a `mobile_app` device), and how long the **Name it**
-  button stays usable (default 24 hours).
-- Trigger: the `network_scanner_new_device` event.
-- Notification: titled "New device on your network", showing vendor,
-  hostname, IP and MAC. It has one **Name it** action button with
-  `behavior: textInput`. Tapping the notification body opens the Network
-  Scanner integration page in Home Assistant.
-- The action ID is unique per device (`NETWORK_SCANNER_NAME_<MAC without
-  colons>`). The automation waits for `mobile_app_notification_action` with
-  that ID, then calls `network_scanner.name_device` with the reply text and
-  the event's `config_entry_id`. An empty reply does nothing.
-- `mode: parallel`, so several new devices can each be named.
-- The README gets a "My Home Assistant" import link for it.
+- **Setting:** Configure > Settings gets an optional field **Send new-device
+  alerts to** (option `notify_devices`). It is a multi-select device selector
+  limited to the `mobile_app` integration, empty by default. Empty means no
+  alerts, including for entries upgraded from 2.0.
+- **Sending:** for each `network_scanner_new_device` event, each chosen phone
+  gets a notification through its `notify.mobile_app_*` action, resolved from
+  the device when sending. A phone that no longer exists is skipped with a
+  debug log.
+- **Content:** the title is "New device on your network". The message has
+  vendor, hostname (if any) and IP on one line and the MAC on the next. The
+  notification has:
+  - `tag` `network_scanner_<entry_id>_<mac>`, so it can be cleared later;
+  - one action, **Name it**, with `behavior: textInput` and action ID
+    `NETWORK_SCANNER_NAME_<entry_id>_<MAC without colons>`;
+  - `url` (iOS) and `clickAction` (Android) set to
+    `/config/integrations/integration/network_scanner`, so tapping the body
+    opens the integration.
+- **Replies:** one listener for `mobile_app_notification_action`, set up in
+  `async_setup`, so it works whenever Home Assistant runs, including for
+  alerts sent before a restart.
+  - Action IDs with the prefix are matched to a loaded entry; unknown or
+    deleted entries are ignored.
+  - `reply_text` is stripped, and an empty reply does nothing. A `;` becomes
+    `,` and line breaks become spaces, so the reply always fits the list
+    format.
+  - The name is saved through the same code as the action (section 4).
+- **Clearing:** when a device is named by any path (a reply, the settings
+  screen, or the action), its alert is cleared on every chosen phone by
+  sending `clear_notification` with the same tag. That way two phones can't
+  both name it.
+- `manifest.json` gets `after_dependencies: ["mobile_app"]`.
 
 ### 7. Diagnostics
 
@@ -182,12 +211,12 @@ memory.
 
 ### 8. Documentation, translations, version
 
-- README: a new "New device alerts" section covering the alert, the
-  blueprint, the settings screen, the action and the event, plus the known
-  limits below.
+- README: a new "New device alerts" section covering the phone setting, the
+  settings screen, the action and the event, plus the known limits below.
+  It is marked as beta until 2.1.0 is final.
 - Translations for the menu, the new step, its errors, the action's fields
   and its exceptions.
-- `manifest.json` version 2.1.0.
+- `manifest.json` version 2.1.0 (see Release).
 
 ## Tests
 
@@ -206,7 +235,14 @@ memory.
   step lists unknown devices newest first and saves the line; the step ends
   cleanly when there are none.
 - Diagnostics include the count and no MACs from the memory.
-- The blueprint parses as YAML, including its `!input` tags.
+- Alerts: a new unknown device notifies each chosen phone with the right
+  title, message, tag and action. With no phones chosen, nothing is sent. A
+  missing phone is skipped.
+- Replies: a reply names the device. An empty reply does nothing. `;` and
+  line breaks are replaced. Replies for unknown entries are ignored.
+- Naming by any path clears the alert on every chosen phone.
+- The Settings form saves and reloads with the new phone field, and an
+  upgraded entry without the option works.
 
 ## Calls Claude made (the owner can overrule any)
 
@@ -217,7 +253,10 @@ memory.
 - The action can also rename existing known devices, keeping their type.
 - Without `config_entry_id`, the action updates every entry that remembers
   the MAC.
-- The blueprint's **Name it** button works for 24 hours by default.
+- Alerts are off until phones are chosen.
+- Several phones can be chosen, and naming clears the alert on all of them.
+- In a phone reply, `;` becomes `,` and line breaks become spaces, rather
+  than rejecting the name.
 
 ## Left to the builder
 
@@ -232,5 +271,20 @@ memory.
   each time their MAC changes.
 - An alert can arrive up to one scan interval after the device joins.
 - Two entries scanning overlapping ranges both alert for the same device.
-- If Home Assistant restarts while an alert is waiting for a reply, the
-  **Name it** button stops working. The settings screen still works.
+- Alerts go only to phones with the Home Assistant app. Other channels
+  (Telegram, Pushover and so on) need an automation on the event.
+
+## Release
+
+Ship as a beta first, the same way 2.0.0 was:
+
+1. Build on branch `feature/new-device-alerts` and open a pull request to
+   `main`.
+2. Publish GitHub pre-release `v2.1.0-beta.1`, tagged on the branch, with
+   `manifest.json` at `2.1.0`, as 2.0.0's betas did.
+3. HACS users get it only after turning on **Show beta versions** for
+   Network Scanner. Fixes ship as `v2.1.0-beta.2` and so on.
+4. When the owner is happy, merge the pull request and release `v2.1.0`.
+
+Pushing the branch, opening the pull request and publishing the pre-release
+each need the owner's go-ahead at that point.
