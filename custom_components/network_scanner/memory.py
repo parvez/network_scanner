@@ -45,9 +45,10 @@ def _store(hass: HomeAssistant, entry_id: str) -> Store[_StoredData]:
 class DeviceMemory:
     """Every device an entry has seen, kept across restarts.
 
-    A memory that starts without stored data (a new entry, or the first start
-    after updating) treats the first scan that finds devices as what was
-    already there: it remembers them without reporting any as new.
+    A memory that starts without stored devices (a new entry, or the first
+    start after updating) treats the first scan that finds devices as what was
+    already there: it remembers them without reporting any as new. Until then
+    it saves nothing, so a reload can't make it look seeded.
     """
 
     def __init__(self, hass: HomeAssistant, entry_id: str) -> None:
@@ -59,7 +60,7 @@ class DeviceMemory:
     async def async_load(self) -> None:
         """Load the stored devices."""
         data = await self._store.async_load()
-        if data is not None:
+        if data is not None and data["devices"]:
             self._devices = dict(data["devices"])
             self._seeded = True
 
@@ -119,7 +120,8 @@ class DeviceMemory:
 
     async def async_save(self) -> None:
         """Write the memory now, replacing any pending delayed write."""
-        await self._store.async_save(self._data())
+        if self._seeded:
+            await self._store.async_save(self._data())
 
     def _data(self) -> _StoredData:
         return {"devices": dict(self._devices)}

@@ -117,3 +117,28 @@ async def test_remove_memory(hass: HomeAssistant, hass_storage: dict[str, Any]) 
 
     await async_remove_memory(hass, "entry1")
     assert STORAGE_KEY not in hass_storage
+
+
+async def test_unseeded_memory_is_not_saved(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    """Saving before any device was seen writes nothing, so seeding still waits."""
+    memory = await loaded_memory(hass)
+    memory.record([], NOW)
+    await memory.async_save()
+    assert STORAGE_KEY not in hass_storage
+
+
+async def test_empty_stored_memory_is_unseeded(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    """A stored memory without devices doesn't count as seeded."""
+    hass_storage[STORAGE_KEY] = {
+        "version": 1,
+        "minor_version": 1,
+        "key": STORAGE_KEY,
+        "data": {"devices": {}},
+    }
+    memory = await loaded_memory(hass)
+    assert memory.record([dev(A)], NOW) == []
+    assert memory.record([dev(A), dev(B)], NOW) == [B]
