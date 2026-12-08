@@ -12,23 +12,34 @@ import voluptuous as vol
 
 from homeassistant.components.network import async_get_adapters
 from homeassistant.config_entries import (
+    ConfigEntryState,
     ConfigFlow,
     ConfigFlowResult,
     OptionsFlowWithReload,
 )
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.selector import (
+    DeviceFilterSelectorConfig,
+    DeviceSelector,
+    DeviceSelectorConfig,
     NumberSelector,
     NumberSelectorConfig,
     NumberSelectorMode,
+    SelectOptionDict,
+    SelectSelector,
+    SelectSelectorConfig,
+    SelectSelectorMode,
     TextSelector,
     TextSelectorConfig,
 )
+from homeassistant.util import dt as dt_util
 
+from .alerts import async_clear_alerts
 from .const import (
     CONF_DEVICES,
     CONF_EXTRA_ARGUMENTS,
     CONF_IP_RANGE,
+    CONF_NOTIFY_DEVICES,
     CONF_SCAN_INTERVAL,
     DEFAULT_IP_RANGE,
     DEFAULT_OPTIONS,
@@ -38,6 +49,7 @@ from .const import (
     MIN_SCAN_INTERVAL,
 )
 from .coordinator import NetworkScannerConfigEntry
+from .memory import RememberedDevice
 from .scanner import (
     InvalidArgumentsError,
     InvalidTargetError,
@@ -46,7 +58,9 @@ from .scanner import (
     parse_extra_arguments,
     parse_targets,
     range_unique_id,
+    set_device_name,
     target_addresses,
+    validate_device_name,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -74,8 +88,25 @@ OPTIONS_SCHEMA = vol.Schema(
             )
         ),
         vol.Optional(CONF_EXTRA_ARGUMENTS): TextSelector(),
+        vol.Optional(CONF_NOTIFY_DEVICES): DeviceSelector(
+            DeviceSelectorConfig(
+                filter=DeviceFilterSelectorConfig(integration="mobile_app"),
+                multiple=True,
+            )
+        ),
     }
 )
+
+_DEVICE = "device"
+_NAME = "name"
+
+
+def device_label(device: RememberedDevice) -> str:
+    """Describe a remembered device for the Name a new device list."""
+    # get_age refuses times in the future, which a clock change could produce.
+    age = dt_util.get_age(min(device.last_seen, dt_util.utcnow()))
+    parts = [device.vendor, device.hostname, device.ip, device.mac, f"seen {age} ago"]
+    return " · ".join(part for part in parts if part)
 
 
 def _validate_ip_range(
@@ -269,7 +300,7 @@ class NetworkScannerConfigFlow(ConfigFlow, domain=DOMAIN):
 
 
 class NetworkScannerOptionsFlow(OptionsFlowWithReload):
-    """Change the device list, scan interval and nmap arguments.
+    """Change the settings, or name a device the scanner has found.
 
     Saving reloads the entry, which starts a fresh scan with the new settings.
     """
@@ -277,7 +308,15 @@ class NetworkScannerOptionsFlow(OptionsFlowWithReload):
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Manage the options."""
+        """Choose what to change."""
+        return self.async_show_menu(
+            step_id="init", menu_options=["settings", "name_device"]
+        )
+
+    async def async_step_settings(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Change the device list, scan interval, nmap arguments and alert phones."""
         errors: dict[str, str] = {}
         placeholders: dict[str, str] = {}
 
@@ -294,14 +333,66 @@ class NetworkScannerOptionsFlow(OptionsFlowWithReload):
                         CONF_DEVICES: devices,
                         CONF_SCAN_INTERVAL: int(user_input[CONF_SCAN_INTERVAL]),
                         CONF_EXTRA_ARGUMENTS: extra_arguments,
+                        CONF_NOTIFY_DEVICES: user_input.get(CONF_NOTIFY_DEVICES, []),
                     }
                 )
 
         return self.async_show_form(
-            step_id="init",
+            step_id="settings",
             data_schema=self.add_suggested_values_to_schema(
                 OPTIONS_SCHEMA, user_input or self.config_entry.options
             ),
             errors=errors,
             description_placeholders=placeholders,
+        )
+
+    async def async_step_name_device(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Name one of the unknown devices the scanner has seen."""
+        entry = self.config_entry
+        if entry.state is not ConfigEntryState.LOADED:
+            return self.async_abort(reason="no_unknown_devices")
+        coordinator = entry.runtime_data
+        unknown = coordinator.memory.unknown_devices(coordinator.known_devices)
+        if not unknown:
+            return self.async_abort(reason="no_unknown_devices")
+
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            name = validate_device_name(user_input[_NAME])
+            if name is None:
+                errors[_NAME] = "invalid_name"
+            else:
+                mac = user_input[_DEVICE]
+                await async_clear_alerts(self.hass, entry, mac)
+                return self.async_create_entry(
+                    data={
+                        **entry.options,
+                        CONF_DEVICES: set_device_name(
+                            entry.options.get(CONF_DEVICES, ""), mac, name
+                        ),
+                    }
+                )
+
+        schema = vol.Schema(
+            {
+                vol.Required(_DEVICE): SelectSelector(
+                    SelectSelectorConfig(
+                        options=[
+                            SelectOptionDict(
+                                value=device.mac, label=device_label(device)
+                            )
+                            for device in unknown
+                        ],
+                        mode=SelectSelectorMode.DROPDOWN,
+                    )
+                ),
+                vol.Required(_NAME): TextSelector(),
+            }
+        )
+        return self.async_show_form(
+            step_id="name_device",
+            data_schema=self.add_suggested_values_to_schema(schema, user_input or {}),
+            errors=errors,
         )
