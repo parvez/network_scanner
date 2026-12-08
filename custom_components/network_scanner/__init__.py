@@ -31,6 +31,7 @@ from .coordinator import (
     missing_mac_issue_id,
 )
 from .memory import DeviceMemory, async_remove_memory
+from .naming import async_setup_reply_listener
 from .scanner import (
     InvalidArgumentsError,
     InvalidTargetError,
@@ -40,6 +41,7 @@ from .scanner import (
     parse_targets,
     range_unique_id,
 )
+from .services import async_setup_services
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -55,6 +57,8 @@ _LEGACY_MAPPING_PREFIX = "mac_mapping_"
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Set up the Network Scanner integration."""
+    async_setup_services(hass)
+    async_setup_reply_listener(hass)
     return True
 
 
