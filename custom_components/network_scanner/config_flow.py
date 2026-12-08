@@ -365,7 +365,12 @@ class NetworkScannerOptionsFlow(OptionsFlowWithReload):
                 errors[_NAME] = "invalid_name"
             else:
                 mac = user_input[_DEVICE]
-                await async_clear_alerts(self.hass, entry, mac)
+                # Clearing is a courtesy to the phones: don't make saving wait
+                # for it. Not an entry task, since the save reloads the entry.
+                self.hass.async_create_background_task(
+                    async_clear_alerts(self.hass, entry, mac),
+                    f"{DOMAIN} clear alert {mac}",
+                )
                 return self.async_create_entry(
                     data={
                         **entry.options,

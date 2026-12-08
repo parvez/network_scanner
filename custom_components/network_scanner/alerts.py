@@ -97,6 +97,12 @@ async def _async_notify_phones(
             _LOGGER.warning(
                 "Couldn't send Network Scanner alert with notify.%s: %s", service, err
             )
+        except Exception:
+            # One phone's failure must never stop the alerts to the others.
+            _LOGGER.exception(
+                "Unexpected error sending Network Scanner alert with notify.%s",
+                service,
+            )
 
 
 async def async_send_alerts(

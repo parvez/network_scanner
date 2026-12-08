@@ -174,3 +174,21 @@ async def test_phone_lookup_avoids_deprecated_config_entries(
 def test_alert_tag_fits_ios_limit() -> None:
     """Tags fit iOS's 64-byte limit, even for entries with older 32-character IDs."""
     assert len(alert_tag("0123456789abcdef0123456789abcdef", NEW_MAC).encode()) <= 64
+
+
+async def test_unexpected_error_does_not_stop_other_phones(
+    hass: HomeAssistant,
+    fake_nmap: FakeNmap,
+    config_entry: MockConfigEntry,
+    phone: tuple[str, list[ServiceCall]],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Any error from one phone is logged, and the phones after it still get alerts."""
+    broken_id, _ = make_phone(hass, "Old iPad", ValueError("bad relay reply"))
+    config_entry = entry_with_phones(config_entry, [broken_id, phone[0]])
+    await setup_entry(hass, config_entry)
+    add_new_host(fake_nmap)
+    await rescan(hass, config_entry)
+    assert len(phone[1]) == 1
+    assert "bad relay reply" in caplog.text
+    assert hass.states.get(DEVICES_SENSOR).state == "4"
