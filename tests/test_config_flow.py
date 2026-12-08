@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from unittest.mock import patch
 
 from freezegun.api import FrozenDateTimeFactory
@@ -11,6 +12,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from homeassistant.config_entries import SOURCE_USER, ConfigEntryState
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.helpers import device_registry as dr
 
 from custom_components.network_scanner.config_flow import _async_suggest_ip_range
 from custom_components.network_scanner.const import (
@@ -613,3 +615,36 @@ async def test_name_device_step_nothing_to_name(
     result = await open_step(hass, config_entry, "name_device")
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "no_unknown_devices"
+
+
+async def test_name_device_step_does_not_wait_for_clearing(
+    hass: HomeAssistant, fake_nmap: FakeNmap, config_entry: MockConfigEntry
+) -> None:
+    """Saving a name doesn't wait for phones to clear the alert."""
+    app_entry = MockConfigEntry(domain="mobile_app", data={"device_name": "Slow"})
+    app_entry.add_to_hass(hass)
+    slow_phone = dr.async_get(hass).async_get_or_create(
+        config_entry_id=app_entry.entry_id, identifiers={("mobile_app", "slow")}
+    )
+    release = asyncio.Event()
+
+    async def _slow_notify(call: ServiceCall) -> None:
+        if call.data.get("message") == "clear_notification":
+            await release.wait()
+
+    hass.services.async_register("notify", "mobile_app_slow", _slow_notify)
+    config_entry = entry_with_phones(config_entry, [slow_phone.id])
+    await setup_entry(hass, config_entry)
+
+    result = await open_step(hass, config_entry, "name_device")
+    result = await asyncio.wait_for(
+        hass.config_entries.options.async_configure(
+            result["flow_id"], {"device": "AA:BB:CC:00:00:09", "name": "Phone"}
+        ),
+        timeout=2,
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert config_entry.options[CONF_DEVICES].endswith("\nAA:BB:CC:00:00:09;Phone")
+
+    release.set()
+    await hass.async_block_till_done(wait_background_tasks=True)
