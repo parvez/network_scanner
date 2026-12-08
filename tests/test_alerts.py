@@ -2,16 +2,20 @@
 
 from __future__ import annotations
 
+from unittest.mock import patch
+
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import device_registry as dr
 
 from custom_components.network_scanner.alerts import (
     action_id,
     alert_message,
     async_clear_alerts,
+    notify_service_for_device,
     parse_action_id,
 )
 
@@ -147,3 +151,20 @@ async def test_clear_alerts(
         "message": "clear_notification",
         "data": {"tag": f"network_scanner_{config_entry.entry_id}_{NEW_MAC}"},
     }
+
+
+async def test_phone_lookup_avoids_deprecated_config_entries(
+    hass: HomeAssistant, phone: tuple[str, list[ServiceCall]]
+) -> None:
+    """Finding a phone's notify action never reads DeviceEntry.config_entries.
+
+    Home Assistant 2026.10 warns custom integrations that read it, and it's
+    expected to be removed in 2027.10.
+    """
+
+    def _deprecated(self: dr.DeviceEntry) -> None:
+        raise AssertionError("read DeviceEntry.config_entries")
+
+    with patch.object(dr.DeviceEntry, "config_entries", property(_deprecated)):
+        assert notify_service_for_device(hass, phone[0]) == "mobile_app_pixel_8"
+        assert notify_service_for_device(hass, "gone") is None
