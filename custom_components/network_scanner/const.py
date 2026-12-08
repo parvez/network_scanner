@@ -36,6 +36,9 @@ UNKNOWN_VENDOR: Final = "Unknown"
 
 ATTR_DEVICES: Final = "devices"
 
+# Fired the first time an entry sees a device that isn't in Known devices.
+EVENT_NEW_DEVICE: Final = "network_scanner_new_device"
+
 ISSUE_MISSING_MAC: Final = "missing_mac_addresses"
 
 # Memory of the devices each entry has seen.

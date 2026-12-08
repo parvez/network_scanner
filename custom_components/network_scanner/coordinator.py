@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 import logging
 from typing import Any
@@ -10,7 +10,7 @@ from typing import Any
 import nmap
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
@@ -19,10 +19,12 @@ from .const import (
     CONF_SCAN_INTERVAL,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
+    EVENT_NEW_DEVICE,
     ISSUE_MISSING_MAC,
     UNKNOWN_DEVICE,
     UNKNOWN_VENDOR,
 )
+from .memory import DeviceMemory
 from .scanner import KnownDevice, NmapScanner, ScannedHost
 
 _LOGGER = logging.getLogger(__name__)
@@ -59,6 +61,7 @@ class NetworkScannerCoordinator(DataUpdateCoordinator[ScanResult]):
         entry: NetworkScannerConfigEntry,
         scanner: NmapScanner,
         known_devices: dict[str, KnownDevice],
+        memory: DeviceMemory,
     ) -> None:
         """Initialize the coordinator."""
         super().__init__(
@@ -72,6 +75,7 @@ class NetworkScannerCoordinator(DataUpdateCoordinator[ScanResult]):
         )
         self.scanner = scanner
         self.known_devices = known_devices
+        self.memory = memory
 
     async def _async_update_data(self) -> ScanResult:
         """Run a scan in the executor and match the results to known devices."""
@@ -87,9 +91,50 @@ class NetworkScannerCoordinator(DataUpdateCoordinator[ScanResult]):
         devices = [self._describe(host, host.mac) for host in hosts if host.mac]
         without_mac = len(hosts) - len(devices)
         self._update_missing_mac_issue(hosts_found=len(hosts), with_mac=len(devices))
+        finished = dt_util.utcnow()
+        self._report_new_devices(devices, self.memory.record(devices, finished))
         return ScanResult(
-            devices=devices, hosts_without_mac=without_mac, finished=dt_util.utcnow()
+            devices=devices, hosts_without_mac=without_mac, finished=finished
         )
+
+    def _report_new_devices(
+        self, devices: list[dict[str, Any]], new_macs: list[str]
+    ) -> None:
+        """Fire an event for each device seen for the first time that isn't known."""
+        new = set(new_macs) - self.known_devices.keys()
+        for device in devices:
+            if device["mac"] not in new:
+                continue
+            self.hass.bus.async_fire(
+                EVENT_NEW_DEVICE,
+                {
+                    "config_entry_id": self.config_entry.entry_id,
+                    "entry_title": self.config_entry.title,
+                    "mac": device["mac"],
+                    "ip": device["ip"],
+                    "vendor": device["vendor"],
+                    "hostname": device["hostname"],
+                },
+            )
+
+    @callback
+    def async_apply_known_devices(self, known_devices: dict[str, KnownDevice]) -> None:
+        """Use new device names now, without scanning again."""
+        self.known_devices = known_devices
+        if self.data is None:
+            return
+        devices = []
+        for device in self.data.devices:
+            known = known_devices.get(device["mac"])
+            devices.append(
+                {
+                    **device,
+                    "name": known.name if known else UNKNOWN_DEVICE,
+                    "type": known.type if known else UNKNOWN_DEVICE,
+                }
+            )
+        self.data = replace(self.data, devices=devices)
+        self.async_update_listeners()
 
     def _describe(self, host: ScannedHost, mac: str) -> dict[str, Any]:
         """Return the device dict exposed in the sensor's ``devices`` attribute.

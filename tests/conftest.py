@@ -137,3 +137,18 @@ async def setup_entry(hass: HomeAssistant, entry: MockConfigEntry) -> None:
     entry.add_to_hass(hass)
     await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done(wait_background_tasks=True)
+
+
+NEW_MAC = "24:0A:C4:12:34:56"
+DEVICES_SENSOR = "sensor.network_scanner_devices"
+
+
+def add_new_host(fake_nmap: FakeNmap) -> None:
+    """Make the next scan find a device that wasn't on the network before."""
+    fake_nmap.hosts["192.168.1.47"] = host("192.168.1.47", NEW_MAC, "Espressif Inc.")
+
+
+async def rescan(hass: HomeAssistant, entry: MockConfigEntry) -> None:
+    """Run a scan now and wait for everything it triggers."""
+    await entry.runtime_data.async_refresh()
+    await hass.async_block_till_done()
