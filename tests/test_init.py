@@ -539,3 +539,21 @@ async def test_apply_known_devices_without_rescan(
     assert by_mac["AA:BB:CC:00:00:09"] == ("Phone", "")
     assert by_mac["BC:14:14:F1:81:1B"] == ("Unknown Device", "Unknown Device")
     assert len(fake_nmap.scans) == scans
+
+
+async def test_reload_before_first_seed_no_flood(
+    hass: HomeAssistant, fake_nmap: FakeNmap, config_entry: MockConfigEntry
+) -> None:
+    """A reload before any MAC was seen doesn't make every device new later."""
+    events = async_capture_events(hass, EVENT_NEW_DEVICE)
+    fake_nmap.hosts = {
+        "192.168.1.1": host("192.168.1.1"),
+        "192.168.1.9": host("192.168.1.9"),
+    }
+    await setup_entry(hass, config_entry)
+    await hass.config_entries.async_reload(config_entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    fake_nmap.hosts = dict(DEFAULT_HOSTS)
+    await rescan(hass, config_entry)
+    assert events == []
