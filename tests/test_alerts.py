@@ -14,6 +14,7 @@ from homeassistant.helpers import device_registry as dr
 from custom_components.network_scanner.alerts import (
     action_id,
     alert_message,
+    alert_tag,
     async_clear_alerts,
     notify_service_for_device,
     parse_action_id,
@@ -53,7 +54,7 @@ async def test_alert_sent(
             "title": "New device on your network",
             "message": "Espressif Inc. · 192.168.1.47\n24:0A:C4:12:34:56",
             "data": {
-                "tag": f"network_scanner_{entry_id}_24:0A:C4:12:34:56",
+                "tag": f"network_scanner_{entry_id}_240AC4123456",
                 "url": PAGE,
                 "clickAction": PAGE,
                 "actions": [
@@ -149,7 +150,7 @@ async def test_clear_alerts(
     await async_clear_alerts(hass, config_entry, NEW_MAC)
     assert phone[1][-1].data == {
         "message": "clear_notification",
-        "data": {"tag": f"network_scanner_{config_entry.entry_id}_{NEW_MAC}"},
+        "data": {"tag": f"network_scanner_{config_entry.entry_id}_240AC4123456"},
     }
 
 
@@ -168,3 +169,8 @@ async def test_phone_lookup_avoids_deprecated_config_entries(
     with patch.object(dr.DeviceEntry, "config_entries", property(_deprecated)):
         assert notify_service_for_device(hass, phone[0]) == "mobile_app_pixel_8"
         assert notify_service_for_device(hass, "gone") is None
+
+
+def test_alert_tag_fits_ios_limit() -> None:
+    """Tags fit iOS's 64-byte limit, even for entries with older 32-character IDs."""
+    assert len(alert_tag("0123456789abcdef0123456789abcdef", NEW_MAC).encode()) <= 64
