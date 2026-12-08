@@ -29,6 +29,7 @@ from .coordinator import (
     NetworkScannerCoordinator,
     missing_mac_issue_id,
 )
+from .memory import DeviceMemory, async_remove_memory
 from .scanner import (
     InvalidArgumentsError,
     InvalidTargetError,
@@ -89,7 +90,10 @@ async def async_setup_entry(
             entry.title,
         )
 
-    coordinator = NetworkScannerCoordinator(hass, entry, scanner, known_devices)
+    memory = DeviceMemory(hass, entry.entry_id)
+    await memory.async_load()
+
+    coordinator = NetworkScannerCoordinator(hass, entry, scanner, known_devices, memory)
     entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
@@ -105,7 +109,12 @@ async def async_unload_entry(
     hass: HomeAssistant, entry: NetworkScannerConfigEntry
 ) -> bool:
     """Unload a config entry."""
-    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
+        return False
+    # Write the memory now: a reload would otherwise load it from disk before
+    # the delayed save, and report recently seen devices as new again.
+    await entry.runtime_data.memory.async_save()
+    return True
 
 
 async def async_remove_entry(
@@ -113,6 +122,7 @@ async def async_remove_entry(
 ) -> None:
     """Clean up when a config entry is deleted."""
     ir.async_delete_issue(hass, DOMAIN, missing_mac_issue_id(entry.entry_id))
+    await async_remove_memory(hass, entry.entry_id)
 
 
 async def async_migrate_entry(

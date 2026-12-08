@@ -9,6 +9,7 @@ import nmap
 import pytest
 from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
+    async_capture_events,
     async_fire_time_changed,
 )
 
@@ -31,13 +32,24 @@ from custom_components.network_scanner.const import (
     CONF_IP_RANGE,
     CONF_SCAN_INTERVAL,
     DOMAIN,
+    EVENT_NEW_DEVICE,
 )
 from custom_components.network_scanner.coordinator import missing_mac_issue_id
 from custom_components.network_scanner.diagnostics import (
     async_get_config_entry_diagnostics,
 )
+from custom_components.network_scanner.scanner import KnownDevice
 
-from .conftest import IP_RANGE, FakeNmap, host, setup_entry
+from .conftest import (
+    DEFAULT_HOSTS,
+    IP_RANGE,
+    NEW_MAC,
+    FakeNmap,
+    add_new_host,
+    host,
+    rescan,
+    setup_entry,
+)
 
 DEVICES_SENSOR = "sensor.network_scanner_devices"
 LAST_SCAN_SENSOR = "sensor.network_scanner_last_scan"
@@ -402,3 +414,128 @@ async def test_diagnostics(
     first = diagnostics["last_scan"]["devices"][0]
     assert first["mac"] == first["name"] == first["hostname"] == "**REDACTED**"
     assert first["ip"] == "192.168.1.1"
+    assert diagnostics["remembered_devices"] == 3
+
+
+async def test_new_device_event(
+    hass: HomeAssistant, fake_nmap: FakeNmap, config_entry: MockConfigEntry
+) -> None:
+    """A device fires one event the first time it's seen, never on the first scan."""
+    events = async_capture_events(hass, EVENT_NEW_DEVICE)
+    await setup_entry(hass, config_entry)
+    assert events == []
+
+    add_new_host(fake_nmap)
+    await rescan(hass, config_entry)
+    assert [event.data for event in events] == [
+        {
+            "config_entry_id": config_entry.entry_id,
+            "entry_title": IP_RANGE,
+            "mac": NEW_MAC,
+            "ip": "192.168.1.47",
+            "vendor": "Espressif Inc.",
+            "hostname": "",
+        }
+    ]
+
+    await rescan(hass, config_entry)
+    assert len(events) == 1
+
+
+async def test_new_known_device_has_no_event(
+    hass: HomeAssistant, fake_nmap: FakeNmap, config_entry: MockConfigEntry
+) -> None:
+    """A device named in Known devices before it appears is remembered silently."""
+    events = async_capture_events(hass, EVENT_NEW_DEVICE)
+    config_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(
+        config_entry,
+        options={
+            **config_entry.options,
+            CONF_DEVICES: f"{config_entry.options[CONF_DEVICES]}\n{NEW_MAC};Plug",
+        },
+    )
+    await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    add_new_host(fake_nmap)
+    await rescan(hass, config_entry)
+    assert events == []
+    assert NEW_MAC in config_entry.runtime_data.memory
+
+
+async def test_reload_does_not_realert(
+    hass: HomeAssistant, fake_nmap: FakeNmap, config_entry: MockConfigEntry
+) -> None:
+    """A reload right after a new device is seen doesn't report it again."""
+    events = async_capture_events(hass, EVENT_NEW_DEVICE)
+    await setup_entry(hass, config_entry)
+    add_new_host(fake_nmap)
+    await rescan(hass, config_entry)
+
+    await hass.config_entries.async_reload(config_entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert len(events) == 1
+    assert NEW_MAC in config_entry.runtime_data.memory
+
+
+async def test_unreadable_macs_then_fixed_no_flood(
+    hass: HomeAssistant, fake_nmap: FakeNmap, config_entry: MockConfigEntry
+) -> None:
+    """Scans without MAC addresses don't make every device new once MACs appear."""
+    events = async_capture_events(hass, EVENT_NEW_DEVICE)
+    fake_nmap.hosts = {
+        "192.168.1.1": host("192.168.1.1"),
+        "192.168.1.9": host("192.168.1.9"),
+    }
+    await setup_entry(hass, config_entry)
+
+    fake_nmap.hosts = dict(DEFAULT_HOSTS)
+    await rescan(hass, config_entry)
+    assert events == []
+
+    add_new_host(fake_nmap)
+    await rescan(hass, config_entry)
+    assert [event.data["mac"] for event in events] == [NEW_MAC]
+
+
+async def test_failed_scan_leaves_memory(
+    hass: HomeAssistant, fake_nmap: FakeNmap, config_entry: MockConfigEntry
+) -> None:
+    """A failed scan remembers nothing."""
+    await setup_entry(hass, config_entry)
+    add_new_host(fake_nmap)
+    fake_nmap.scan_error = OSError("boom")
+    await rescan(hass, config_entry)
+    assert NEW_MAC not in config_entry.runtime_data.memory
+    assert len(config_entry.runtime_data.memory) == 3
+
+
+async def test_remove_entry_deletes_memory(
+    hass: HomeAssistant,
+    hass_storage: dict[str, object],
+    fake_nmap: FakeNmap,
+    config_entry: MockConfigEntry,
+) -> None:
+    """Deleting the entry deletes its memory."""
+    await setup_entry(hass, config_entry)
+    await hass.config_entries.async_remove(config_entry.entry_id)
+    await hass.async_block_till_done()
+    assert f"network_scanner.{config_entry.entry_id}" not in hass_storage
+
+
+async def test_apply_known_devices_without_rescan(
+    hass: HomeAssistant, fake_nmap: FakeNmap, config_entry: MockConfigEntry
+) -> None:
+    """New names show up in the device list at once, without another scan."""
+    await setup_entry(hass, config_entry)
+    scans = len(fake_nmap.scans)
+
+    config_entry.runtime_data.async_apply_known_devices(
+        {"AA:BB:CC:00:00:09": KnownDevice("Phone", "")}
+    )
+    devices = hass.states.get(DEVICES_SENSOR).attributes["devices"]
+    by_mac = {device["mac"]: (device["name"], device["type"]) for device in devices}
+    assert by_mac["AA:BB:CC:00:00:09"] == ("Phone", "")
+    assert by_mac["BC:14:14:F1:81:1B"] == ("Unknown Device", "Unknown Device")
+    assert len(fake_nmap.scans) == scans
