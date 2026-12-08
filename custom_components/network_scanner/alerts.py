@@ -27,8 +27,12 @@ _MOBILE_APP = "mobile_app"
 
 
 def alert_tag(entry_id: str, mac: str) -> str:
-    """Return the tag that identifies a device's alert, so it can be cleared."""
-    return f"network_scanner_{entry_id}_{mac}"
+    """Return the tag that identifies a device's alert, so it can be cleared.
+
+    iOS refuses tags over 64 bytes, so the MAC goes in without colons: that
+    keeps entries with older 32-character IDs at 61 bytes.
+    """
+    return f"network_scanner_{entry_id}_{mac.replace(':', '')}"
 
 
 def action_id(entry_id: str, mac: str) -> str:
