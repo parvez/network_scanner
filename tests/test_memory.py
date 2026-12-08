@@ -1,0 +1,119 @@
+"""Tests for the memory of devices an entry has seen."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+from homeassistant.core import HomeAssistant
+
+from custom_components.network_scanner.memory import (
+    DeviceMemory,
+    RememberedDevice,
+    async_remove_memory,
+)
+
+NOW = datetime(2026, 12, 8, 12, 0, tzinfo=UTC)
+A = "AA:BB:CC:00:00:0A"
+B = "AA:BB:CC:00:00:0B"
+C = "AA:BB:CC:00:00:0C"
+STORAGE_KEY = "network_scanner.entry1"
+
+
+def dev(
+    mac: str, ip: str = "192.168.1.9", vendor: str = "Unknown", hostname: str = ""
+) -> dict[str, Any]:
+    """Return a device the way the coordinator describes it."""
+    return {
+        "ip": ip,
+        "mac": mac,
+        "name": "Unknown Device",
+        "type": "Unknown Device",
+        "vendor": vendor,
+        "hostname": hostname,
+    }
+
+
+async def loaded_memory(hass: HomeAssistant) -> DeviceMemory:
+    """Return a loaded memory for entry1."""
+    memory = DeviceMemory(hass, "entry1")
+    await memory.async_load()
+    return memory
+
+
+async def test_first_record_is_silent(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    """The first scan is remembered without reporting anything as new."""
+    memory = await loaded_memory(hass)
+    assert memory.record([dev(A)], NOW) == []
+    assert A in memory
+    assert len(memory) == 1
+    assert memory.record([dev(A), dev(B)], NOW + timedelta(minutes=1)) == [B]
+    assert memory.record([dev(A), dev(B)], NOW + timedelta(minutes=2)) == []
+
+
+async def test_empty_scans_do_not_seed(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    """Scans that see no MAC addresses don't count as the first scan."""
+    memory = await loaded_memory(hass)
+    assert memory.record([], NOW) == []
+    assert memory.record([dev(A)], NOW) == []
+    assert memory.record([dev(A), dev(B)], NOW) == [B]
+
+
+async def test_memory_persists(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    """Saved devices are loaded again, and stored data means no silent first scan."""
+    first = await loaded_memory(hass)
+    first.record([dev(A, vendor="Espressif Inc.")], NOW)
+    await first.async_save()
+    assert hass_storage[STORAGE_KEY]["data"]["devices"][A]["vendor"] == "Espressif Inc."
+
+    second = await loaded_memory(hass)
+    assert A in second
+    assert second.record([dev(A), dev(C)], NOW) == [C]
+
+
+async def test_seen_times(hass: HomeAssistant, hass_storage: dict[str, Any]) -> None:
+    """first_seen stays put; last_seen and the address follow the latest scan."""
+    memory = await loaded_memory(hass)
+    memory.record([dev(A, ip="192.168.1.9")], NOW)
+    memory.record([dev(A, ip="192.168.1.50")], NOW + timedelta(hours=1))
+    assert memory.unknown_devices(set()) == [
+        RememberedDevice(
+            mac=A,
+            ip="192.168.1.50",
+            vendor="Unknown",
+            hostname="",
+            first_seen=NOW,
+            last_seen=NOW + timedelta(hours=1),
+        )
+    ]
+
+
+async def test_unknown_devices_newest_first_and_capped(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    """Unknown devices are listed newest first, at most 50, known ones left out."""
+    memory = await loaded_memory(hass)
+    macs = [f"AA:BB:CC:00:00:{i:02X}" for i in range(60)]
+    for minute, mac in enumerate(macs):
+        memory.record([dev(mac)], NOW + timedelta(minutes=minute))
+
+    result = memory.unknown_devices({macs[59]})
+    assert len(result) == 50
+    assert [device.mac for device in result[:2]] == [macs[58], macs[57]]
+
+
+async def test_remove_memory(hass: HomeAssistant, hass_storage: dict[str, Any]) -> None:
+    """Removing the memory deletes its stored file."""
+    memory = await loaded_memory(hass)
+    memory.record([dev(A)], NOW)
+    await memory.async_save()
+    assert STORAGE_KEY in hass_storage
+
+    await async_remove_memory(hass, "entry1")
+    assert STORAGE_KEY not in hass_storage
