@@ -41,6 +41,12 @@ ATTR_DEVICES: Final = "devices"
 # Fired the first time an entry sees a device that isn't in Known devices.
 EVENT_NEW_DEVICE: Final = "network_scanner_new_device"
 
+# The name_device action.
+SERVICE_NAME_DEVICE: Final = "name_device"
+ATTR_CONFIG_ENTRY_ID: Final = "config_entry_id"
+ATTR_MAC: Final = "mac"
+ATTR_NAME: Final = "name"
+
 ISSUE_MISSING_MAC: Final = "missing_mac_addresses"
 
 # Memory of the devices each entry has seen.

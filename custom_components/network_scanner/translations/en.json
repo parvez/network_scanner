@@ -89,6 +89,38 @@
     },
     "scan_failed": {
       "message": "The network scan failed: {error}"
+    },
+    "invalid_mac": {
+      "message": "That isn't a valid MAC address."
+    },
+    "invalid_name": {
+      "message": "Enter a name without ; or line breaks."
+    },
+    "entry_not_found": {
+      "message": "No loaded Network Scanner entry has that ID."
+    },
+    "entry_required": {
+      "message": "No Network Scanner entry has seen this device. Choose which network to add it to."
+    }
+  },
+  "services": {
+    "name_device": {
+      "name": "Name device",
+      "description": "Adds a device to Known devices with a name, or renames it if it's already there. It's then no longer unknown.",
+      "fields": {
+        "mac": {
+          "name": "MAC address",
+          "description": "The device's MAC address, in any common notation."
+        },
+        "name": {
+          "name": "Name",
+          "description": "The name to show for the device. Can't contain ; or line breaks."
+        },
+        "config_entry_id": {
+          "name": "Network",
+          "description": "Optional. The Network Scanner entry to update. By default, every entry that has seen this device."
+        }
+      }
     }
   }
 }
