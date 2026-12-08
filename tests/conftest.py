@@ -10,14 +10,19 @@ from unittest.mock import patch
 
 import nmap
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    async_mock_service,
+)
 
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.helpers import device_registry as dr
 
 from custom_components.network_scanner.const import (
     CONF_DEVICES,
     CONF_EXTRA_ARGUMENTS,
     CONF_IP_RANGE,
+    CONF_NOTIFY_DEVICES,
     CONF_SCAN_INTERVAL,
     DOMAIN,
 )
@@ -152,3 +157,35 @@ async def rescan(hass: HomeAssistant, entry: MockConfigEntry) -> None:
     """Run a scan now and wait for everything it triggers."""
     await entry.runtime_data.async_refresh()
     await hass.async_block_till_done()
+
+
+def make_phone(
+    hass: HomeAssistant, name: str, raise_exception: Exception | None = None
+) -> tuple[str, list[ServiceCall]]:
+    """Add a phone with the Home Assistant app; return its device ID and notify calls."""
+    app_entry = MockConfigEntry(domain="mobile_app", data={"device_name": name})
+    app_entry.add_to_hass(hass)
+    device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=app_entry.entry_id, identifiers={("mobile_app", name)}
+    )
+    service = "mobile_app_" + name.lower().replace(" ", "_")
+    calls = async_mock_service(hass, "notify", service, raise_exception=raise_exception)
+    return device.id, calls
+
+
+@pytest.fixture
+async def phone(hass: HomeAssistant) -> tuple[str, list[ServiceCall]]:
+    """A phone named Pixel 8, notified through notify.mobile_app_pixel_8."""
+    return make_phone(hass, "Pixel 8")
+
+
+def entry_with_phones(entry: MockConfigEntry, phone_ids: list[str]) -> MockConfigEntry:
+    """Return a copy of an entry that sends alerts to these phones."""
+    return MockConfigEntry(
+        domain=entry.domain,
+        version=entry.version,
+        title=entry.title,
+        unique_id=entry.unique_id,
+        data=dict(entry.data),
+        options={**entry.options, CONF_NOTIFY_DEVICES: phone_ids},
+    )

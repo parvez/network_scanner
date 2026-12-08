@@ -13,6 +13,8 @@ CONF_IP_RANGE: Final = "ip_range"
 CONF_DEVICES: Final = "devices"
 CONF_SCAN_INTERVAL: Final = "scan_interval"
 CONF_EXTRA_ARGUMENTS: Final = "extra_arguments"
+# Phones (mobile_app device IDs) that get new-device alerts. Absent means none.
+CONF_NOTIFY_DEVICES: Final = "notify_devices"
 
 DEFAULT_IP_RANGE: Final = "192.168.1.0/24"
 DEFAULT_SCAN_INTERVAL: Final = 900  # seconds (15 minutes)
