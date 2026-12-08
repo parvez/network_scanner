@@ -112,6 +112,47 @@ def parse_device_list(text: str) -> tuple[dict[str, KnownDevice], list[int]]:
     return devices, bad_lines
 
 
+def validate_device_name(name: str) -> str | None:
+    """Return ``name`` stripped, or None if it's empty or would break the list.
+
+    A ``;`` would split the name into fields and a line break would split the
+    line, so neither is allowed.
+    """
+    name = name.strip()
+    if not name or any(char in name for char in ";\n\r"):
+        return None
+    return name
+
+
+def set_device_name(text: str, mac: str, name: str) -> str:
+    """Return the device list with ``mac`` named ``name``.
+
+    ``mac`` must be normalized and ``name`` valid. Lines for that MAC keep the
+    MAC as written and their type; if there are none, ``mac;name`` is added at
+    the end. Every other line, including comments, is left as it is.
+    """
+    lines = text.splitlines(keepends=True)
+    found = False
+    for index, raw_line in enumerate(lines):
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        parts = [part.strip() for part in line.split(";")]
+        if normalize_mac(parts[0]) != mac:
+            continue
+        fields = [parts[0], name]
+        if len(parts) > 2 and parts[2]:
+            fields.append(parts[2])
+        ending = raw_line[len(raw_line.rstrip("\r\n")) :]
+        lines[index] = ";".join(fields) + ending
+        found = True
+    if found:
+        return "".join(lines)
+    if text and not text.endswith(("\n", "\r")):
+        text += "\n"
+    return f"{text}{mac};{name}"
+
+
 def _octet_values(spec: str) -> list[int]:
     """Return the values an nmap octet spec like ``1``, ``1-254`` or ``1,5,10-20`` covers."""
     values: set[int] = set()
