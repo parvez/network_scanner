@@ -1,0 +1,137 @@
+"""Memory of the devices each Network Scanner entry has seen."""
+
+from __future__ import annotations
+
+from collections.abc import Container
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any, TypedDict
+
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.storage import Store
+from homeassistant.util import dt as dt_util
+
+from .const import DOMAIN, MAX_NAMEABLE_DEVICES, STORAGE_SAVE_DELAY, STORAGE_VERSION
+
+
+class _StoredDevice(TypedDict):
+    ip: str
+    vendor: str
+    hostname: str
+    first_seen: str
+    last_seen: str
+
+
+class _StoredData(TypedDict):
+    devices: dict[str, _StoredDevice]
+
+
+@dataclass(frozen=True, slots=True)
+class RememberedDevice:
+    """A device an entry has seen, as of the last scan that found it."""
+
+    mac: str
+    ip: str
+    vendor: str
+    hostname: str
+    first_seen: datetime
+    last_seen: datetime
+
+
+def _store(hass: HomeAssistant, entry_id: str) -> Store[_StoredData]:
+    return Store(hass, STORAGE_VERSION, f"{DOMAIN}.{entry_id}")
+
+
+class DeviceMemory:
+    """Every device an entry has seen, kept across restarts.
+
+    A memory that starts without stored data (a new entry, or the first start
+    after updating) treats the first scan that finds devices as what was
+    already there: it remembers them without reporting any as new.
+    """
+
+    def __init__(self, hass: HomeAssistant, entry_id: str) -> None:
+        """Initialize the memory."""
+        self._store = _store(hass, entry_id)
+        self._devices: dict[str, _StoredDevice] = {}
+        self._seeded = False
+
+    async def async_load(self) -> None:
+        """Load the stored devices."""
+        data = await self._store.async_load()
+        if data is not None:
+            self._devices = dict(data["devices"])
+            self._seeded = True
+
+    def record(self, devices: list[dict[str, Any]], now: datetime) -> list[str]:
+        """Remember the devices a scan found; return the MACs never seen before.
+
+        Returns nothing until the memory is seeded by a scan with devices.
+        """
+        if not devices:
+            return []
+        seen_at = now.isoformat()
+        new: list[str] = []
+        for device in devices:
+            mac = device["mac"]
+            previous = self._devices.get(mac)
+            if previous is None:
+                new.append(mac)
+            self._devices[mac] = {
+                "ip": device["ip"],
+                "vendor": device["vendor"],
+                "hostname": device["hostname"],
+                "first_seen": previous["first_seen"] if previous else seen_at,
+                "last_seen": seen_at,
+            }
+        self._store.async_delay_save(self._data, STORAGE_SAVE_DELAY)
+        if not self._seeded:
+            self._seeded = True
+            return []
+        return new
+
+    def unknown_devices(
+        self, known: Container[str], limit: int = MAX_NAMEABLE_DEVICES
+    ) -> list[RememberedDevice]:
+        """Return remembered devices not in ``known``, most recently seen first."""
+        devices = [
+            RememberedDevice(
+                mac=mac,
+                ip=stored["ip"],
+                vendor=stored["vendor"],
+                hostname=stored["hostname"],
+                first_seen=_parse(stored["first_seen"]),
+                last_seen=_parse(stored["last_seen"]),
+            )
+            for mac, stored in self._devices.items()
+            if mac not in known
+        ]
+        devices.sort(key=lambda device: device.last_seen, reverse=True)
+        return devices[:limit]
+
+    def __contains__(self, mac: object) -> bool:
+        """Return whether a MAC has been seen."""
+        return mac in self._devices
+
+    def __len__(self) -> int:
+        """Return how many devices have been seen."""
+        return len(self._devices)
+
+    async def async_save(self) -> None:
+        """Write the memory now, replacing any pending delayed write."""
+        await self._store.async_save(self._data())
+
+    def _data(self) -> _StoredData:
+        return {"devices": dict(self._devices)}
+
+
+def _parse(value: str) -> datetime:
+    parsed = dt_util.parse_datetime(value)
+    if parsed is None:  # Only written by this module, so never expected.
+        raise ValueError(f"Invalid stored time {value!r}")
+    return parsed
+
+
+async def async_remove_memory(hass: HomeAssistant, entry_id: str) -> None:
+    """Delete an entry's stored memory."""
+    await _store(hass, entry_id).async_remove()

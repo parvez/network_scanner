@@ -37,3 +37,9 @@ UNKNOWN_VENDOR: Final = "Unknown"
 ATTR_DEVICES: Final = "devices"
 
 ISSUE_MISSING_MAC: Final = "missing_mac_addresses"
+
+# Memory of the devices each entry has seen.
+STORAGE_VERSION: Final = 1
+STORAGE_SAVE_DELAY: Final = 30  # seconds
+# Most unknown devices offered on the "Name a new device" screen.
+MAX_NAMEABLE_DEVICES: Final = 50
