@@ -1,0 +1,149 @@
+"""Tests for new-device alerts on phones."""
+
+from __future__ import annotations
+
+import pytest
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.exceptions import HomeAssistantError
+
+from custom_components.network_scanner.alerts import (
+    action_id,
+    alert_message,
+    async_clear_alerts,
+    parse_action_id,
+)
+
+from .conftest import (
+    DEVICES_SENSOR,
+    NEW_MAC,
+    FakeNmap,
+    add_new_host,
+    entry_with_phones,
+    make_phone,
+    rescan,
+    setup_entry,
+)
+
+PAGE = "/config/integrations/integration/network_scanner"
+
+
+async def test_alert_sent(
+    hass: HomeAssistant,
+    fake_nmap: FakeNmap,
+    config_entry: MockConfigEntry,
+    phone: tuple[str, list[ServiceCall]],
+) -> None:
+    """A new unknown device notifies each chosen phone, with a Name it reply."""
+    phone_id, calls = phone
+    config_entry = entry_with_phones(config_entry, [phone_id])
+    await setup_entry(hass, config_entry)
+    assert calls == []
+
+    add_new_host(fake_nmap)
+    await rescan(hass, config_entry)
+    entry_id = config_entry.entry_id
+    assert [call.data for call in calls] == [
+        {
+            "title": "New device on your network",
+            "message": "Espressif Inc. · 192.168.1.47\n24:0A:C4:12:34:56",
+            "data": {
+                "tag": f"network_scanner_{entry_id}_24:0A:C4:12:34:56",
+                "url": PAGE,
+                "clickAction": PAGE,
+                "actions": [
+                    {
+                        "action": f"NETWORK_SCANNER_NAME_{entry_id}_240AC4123456",
+                        "title": "Name it",
+                        "behavior": "textInput",
+                        "textInputButtonTitle": "Save",
+                        "textInputPlaceholder": "Device name",
+                    }
+                ],
+            },
+        }
+    ]
+
+
+def test_alert_message_with_hostname() -> None:
+    """The hostname sits between the vendor and the IP address when there is one."""
+    assert alert_message(
+        {
+            "vendor": "Apple",
+            "hostname": "Annas-iPhone",
+            "ip": "192.168.1.23",
+            "mac": "AA:BB:CC:00:00:23",
+        }
+    ) == ("Apple · Annas-iPhone · 192.168.1.23\nAA:BB:CC:00:00:23")
+
+
+async def test_no_phones_no_alert(
+    hass: HomeAssistant,
+    fake_nmap: FakeNmap,
+    config_entry: MockConfigEntry,
+    phone: tuple[str, list[ServiceCall]],
+) -> None:
+    """Without chosen phones, nothing is sent."""
+    await setup_entry(hass, config_entry)
+    add_new_host(fake_nmap)
+    await rescan(hass, config_entry)
+    assert phone[1] == []
+
+
+async def test_missing_phone_skipped(
+    hass: HomeAssistant,
+    fake_nmap: FakeNmap,
+    config_entry: MockConfigEntry,
+    phone: tuple[str, list[ServiceCall]],
+) -> None:
+    """A chosen phone that no longer exists is skipped; the others still get it."""
+    config_entry = entry_with_phones(config_entry, ["gone", phone[0]])
+    await setup_entry(hass, config_entry)
+    add_new_host(fake_nmap)
+    await rescan(hass, config_entry)
+    assert len(phone[1]) == 1
+    assert hass.states.get(DEVICES_SENSOR).state == "4"
+
+
+async def test_notify_error_logged(
+    hass: HomeAssistant,
+    fake_nmap: FakeNmap,
+    config_entry: MockConfigEntry,
+    phone: tuple[str, list[ServiceCall]],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A phone whose alert fails is logged, and the other phones still get theirs."""
+    broken_id, _ = make_phone(hass, "Old iPad", HomeAssistantError("offline"))
+    config_entry = entry_with_phones(config_entry, [broken_id, phone[0]])
+    await setup_entry(hass, config_entry)
+    add_new_host(fake_nmap)
+    await rescan(hass, config_entry)
+    assert len(phone[1]) == 1
+    assert "offline" in caplog.text
+    assert hass.states.get(DEVICES_SENSOR).state == "4"
+
+
+def test_parse_action_id() -> None:
+    """Action IDs round-trip; anything else isn't ours."""
+    assert parse_action_id(action_id("01JABC", NEW_MAC)) == ("01JABC", NEW_MAC)
+    assert parse_action_id("OTHER_ACTION") is None
+    assert parse_action_id("NETWORK_SCANNER_NAME_01JABC_nothex") is None
+    assert parse_action_id("NETWORK_SCANNER_NAME_240AC4123456") is None
+    assert parse_action_id(None) is None
+
+
+async def test_clear_alerts(
+    hass: HomeAssistant,
+    fake_nmap: FakeNmap,
+    config_entry: MockConfigEntry,
+    phone: tuple[str, list[ServiceCall]],
+) -> None:
+    """Clearing removes the device's alert from every chosen phone."""
+    config_entry = entry_with_phones(config_entry, [phone[0]])
+    await setup_entry(hass, config_entry)
+    await async_clear_alerts(hass, config_entry, NEW_MAC)
+    assert phone[1][-1].data == {
+        "message": "clear_notification",
+        "data": {"tag": f"network_scanner_{config_entry.entry_id}_{NEW_MAC}"},
+    }

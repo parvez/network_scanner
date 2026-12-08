@@ -17,6 +17,7 @@ from homeassistant.helpers import (
 )
 from homeassistant.helpers.typing import ConfigType
 
+from .alerts import async_listen_for_new_devices
 from .const import (
     CONF_DEVICES,
     CONF_EXTRA_ARGUMENTS,
@@ -95,6 +96,7 @@ async def async_setup_entry(
 
     coordinator = NetworkScannerCoordinator(hass, entry, scanner, known_devices, memory)
     entry.runtime_data = coordinator
+    entry.async_on_unload(async_listen_for_new_devices(hass, entry))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
     # Scan in the background so Home Assistant startup never waits for nmap. The
