@@ -10,7 +10,11 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from homeassistant.core import HomeAssistant
 
-from custom_components.network_scanner.const import CONF_DEVICES, CONF_INACTIVE_AFTER
+from custom_components.network_scanner.const import (
+    CONF_DEVICES,
+    CONF_INACTIVE_AFTER,
+    CONF_SCAN_INTERVAL,
+)
 from custom_components.network_scanner.scanner import KnownDevice
 
 from .conftest import DEVICES_SENSOR, FakeNmap, rescan, setup_entry
@@ -211,3 +215,18 @@ async def test_failed_scan_makes_both_lists_unavailable(
     await rescan(hass, config_entry)
     assert hass.states.get(DEVICES_SENSOR).state == "unavailable"
     assert hass.states.get(INACTIVE_SENSOR).state == "unavailable"
+
+
+async def test_default_grace_covers_long_scan_interval(
+    hass: HomeAssistant,
+    fake_nmap: FakeNmap,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """Without a chosen grace, a device can miss one scan however long the interval."""
+    await setup_with_options(hass, config_entry, **{CONF_SCAN_INTERVAL: 3600})
+    del fake_nmap.hosts["192.168.1.10"]
+    freezer.tick(timedelta(minutes=61))
+    await rescan(hass, config_entry)
+    assert PRINTER in {d["mac"] for d in active(hass)}
+    assert inactive(config_entry) == []

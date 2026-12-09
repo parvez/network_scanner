@@ -800,3 +800,17 @@ async def test_settings_inactive_after_minimum(
         await hass.config_entries.options.async_configure(
             result["flow_id"], {CONF_SCAN_INTERVAL: 15, CONF_INACTIVE_AFTER: 4}
         )
+
+
+async def test_settings_suggest_grace_for_long_interval(
+    hass: HomeAssistant, fake_nmap: FakeNmap, config_entry: MockConfigEntry
+) -> None:
+    """Without a chosen grace, Settings suggests twice a long scan interval."""
+    config_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(
+        config_entry, options={**config_entry.options, CONF_SCAN_INTERVAL: 3600}
+    )
+    await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    result = await open_step(hass, config_entry, "settings")
+    assert suggested(result)[CONF_INACTIVE_AFTER] == 120
