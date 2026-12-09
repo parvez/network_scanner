@@ -186,3 +186,16 @@ async def test_seen_since(hass: HomeAssistant, hass_storage: dict[str, Any]) -> 
         C,
         B,
     ]
+
+
+async def test_future_times_are_capped(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    """After the clock goes back, remembered times are no later than now."""
+    memory = await loaded_memory(hass)
+    ahead = NOW + timedelta(hours=1)
+    memory.record([dev(A)], ahead)
+    memory.record([dev(B)], NOW)
+    assert memory.get(A).last_seen == NOW
+    assert memory.get(A).first_seen == NOW
+    assert [d.mac for d in memory.seen_since(NOW - timedelta(minutes=30))] == [A, B]

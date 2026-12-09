@@ -87,11 +87,24 @@ class DeviceMemory:
                 "first_seen": previous["first_seen"] if previous else seen_at,
                 "last_seen": seen_at,
             }
+        self._cap_times(now)
         self._store.async_delay_save(self._data, STORAGE_SAVE_DELAY)
         if not self._seeded:
             self._seeded = True
             return []
         return new
+
+    def _cap_times(self, now: datetime) -> None:
+        """Bring times later than ``now`` back to ``now``.
+
+        After the clock is corrected backwards, a device that has left would
+        otherwise look recently seen until real time caught up.
+        """
+        seen_at = now.isoformat()
+        for stored in self._devices.values():
+            for key in ("first_seen", "last_seen"):
+                if _parse(stored[key]) > now:
+                    stored[key] = seen_at
 
     def unknown_devices(
         self, known: Container[str], limit: int = MAX_NAMEABLE_DEVICES

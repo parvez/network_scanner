@@ -10,14 +10,18 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from homeassistant.core import HomeAssistant
 
+from custom_components.network_scanner.alerts import action_id
 from custom_components.network_scanner.const import (
     CONF_DEVICES,
     CONF_INACTIVE_AFTER,
     CONF_SCAN_INTERVAL,
 )
+from custom_components.network_scanner.diagnostics import (
+    async_get_config_entry_diagnostics,
+)
 from custom_components.network_scanner.scanner import KnownDevice
 
-from .conftest import DEVICES_SENSOR, FakeNmap, rescan, setup_entry
+from .conftest import DEVICES_SENSOR, FakeNmap, host, rescan, setup_entry
 
 PRINTER = "BC:14:14:F1:81:1B"
 ROUTER = "AA:BB:CC:00:00:01"
@@ -55,7 +59,7 @@ async def test_active_devices_have_status_and_last_seen(
     await setup_entry(hass, config_entry)
     finished = config_entry.runtime_data.data.finished
     assert {(d["status"], d["last_seen"]) for d in active(hass)} == {
-        ("active", finished.isoformat())
+        ("active", finished.isoformat(timespec="seconds"))
     }
 
 
@@ -74,7 +78,7 @@ async def test_device_stays_active_within_grace(
 
     printer = next(d for d in active(hass) if d["mac"] == PRINTER)
     assert printer["status"] == "active"
-    assert printer["last_seen"] == first.isoformat()
+    assert printer["last_seen"] == first.isoformat(timespec="seconds")
     assert printer["name"] == "Brother Printer"
     assert printer["ip"] == "192.168.1.10"
     assert len(active(hass)) == 3
@@ -104,7 +108,7 @@ async def test_named_device_goes_inactive_after_grace(
             "vendor": "Brother",
             "hostname": "",
             "status": "inactive",
-            "last_seen": first.isoformat(),
+            "last_seen": first.isoformat(timespec="seconds"),
         }
     ]
 
@@ -230,3 +234,114 @@ async def test_default_grace_covers_long_scan_interval(
     await rescan(hass, config_entry)
     assert PRINTER in {d["mac"] for d in active(hass)}
     assert inactive(config_entry) == []
+
+
+LAST_SCAN_SENSOR = "sensor.network_scanner_last_scan"
+
+
+async def test_last_seen_matches_last_scan(
+    hass: HomeAssistant, fake_nmap: FakeNmap, config_entry: MockConfigEntry
+) -> None:
+    """Devices found by the latest scan have exactly the Last scan time."""
+    await setup_entry(hass, config_entry)
+    last_scan = hass.states.get(LAST_SCAN_SENSOR).state
+    assert {d["last_seen"] for d in active(hass)} == {last_scan}
+
+
+async def test_diagnostics_separate_scanned_from_grace(
+    hass: HomeAssistant,
+    fake_nmap: FakeNmap,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """Diagnostics show what the scan itself found, apart from grace devices."""
+    await setup_entry(hass, config_entry)
+    del fake_nmap.hosts["192.168.1.10"]
+    freezer.tick(timedelta(minutes=10))
+    await rescan(hass, config_entry)
+    last_scan = (await async_get_config_entry_diagnostics(hass, config_entry))[
+        "last_scan"
+    ]
+    assert last_scan["devices_found"] == 3
+    assert last_scan["scanned_devices"] == 2
+
+
+async def test_reply_names_departed_device_into_inactive(
+    hass: HomeAssistant,
+    fake_nmap: FakeNmap,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """Naming an unknown device that has left, from a phone, lists it as inactive."""
+    await setup_entry(hass, config_entry)
+    del fake_nmap.hosts["192.168.1.9"]
+    freezer.tick(timedelta(minutes=31))
+    await rescan(hass, config_entry)
+    assert inactive(config_entry) == []
+
+    hass.bus.async_fire(
+        "mobile_app_notification_action",
+        {"action": action_id(config_entry.entry_id, PHONE), "reply_text": "Ana"},
+    )
+    await hass.async_block_till_done()
+    assert [(d["mac"], d["name"]) for d in inactive(config_entry)] == [(PHONE, "Ana")]
+
+
+async def test_action_renames_grace_device_at_once(
+    hass: HomeAssistant,
+    fake_nmap: FakeNmap,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """An unknown device kept active by grace is renamed straight away."""
+    await setup_entry(hass, config_entry)
+    del fake_nmap.hosts["192.168.1.9"]
+    freezer.tick(timedelta(minutes=10))
+    await rescan(hass, config_entry)
+    phone = next(d for d in active(hass) if d["mac"] == PHONE)
+    assert phone["name"] == "Unknown Device"
+
+    await hass.services.async_call(
+        "network_scanner", "name_device", {"mac": PHONE, "name": "Ana"}, blocking=True
+    )
+    phone = next(d for d in active(hass) if d["mac"] == PHONE)
+    assert phone["name"] == "Ana"
+
+
+async def test_grace_survives_reload(
+    hass: HomeAssistant,
+    fake_nmap: FakeNmap,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """After a reload, a device missing from the first scan is still in grace."""
+    await setup_entry(hass, config_entry)
+    first = hass.states.get(LAST_SCAN_SENSOR).state
+    del fake_nmap.hosts["192.168.1.10"]
+    freezer.tick(timedelta(minutes=10))
+    await hass.config_entries.async_reload(config_entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    printer = next(d for d in active(hass) if d["mac"] == PRINTER)
+    assert printer["last_seen"] == first
+
+
+async def test_same_mac_on_two_addresses(
+    hass: HomeAssistant,
+    fake_nmap: FakeNmap,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """Each address is listed while answering; grace keeps one entry per device."""
+    fake_nmap.hosts["192.168.1.11"] = host("192.168.1.11", PRINTER, "Brother")
+    await setup_entry(hass, config_entry)
+    assert [d["ip"] for d in active(hass) if d["mac"] == PRINTER] == [
+        "192.168.1.10",
+        "192.168.1.11",
+    ]
+
+    del fake_nmap.hosts["192.168.1.10"]
+    del fake_nmap.hosts["192.168.1.11"]
+    freezer.tick(timedelta(minutes=10))
+    await rescan(hass, config_entry)
+    assert len([d for d in active(hass) if d["mac"] == PRINTER]) == 1
