@@ -65,7 +65,7 @@ Devices that aren't in the list show as `Unknown Device`.
 
 - **Settings** changes the known devices, the scan interval, **Mark inactive after**, extra nmap arguments, and which phones get [new device alerts](#new-device-alerts). Saving applies the change and starts a new scan.
   - **Scan interval**: minutes between scans, from 1 minute to 1 day (default 15).
-  - **Mark inactive after**: how many minutes a device can go unseen before it counts as [inactive](#active-and-inactive-devices), from 5 minutes to 1 day (default 30).
+  - **Mark inactive after**: how many minutes a device can go unseen before it counts as [inactive](#active-and-inactive-devices), from 5 minutes to 1 day. Until you set it, it's 30 minutes or twice the scan interval, whichever is longer. Keep it longer than the scan interval: at the scan interval or shorter, a device that misses a single scan shows as inactive.
 - **Name a new device** lists the unknown devices Network Scanner has seen, so you can name one without typing its MAC address.
 - **Reconfigure** (in the ⋮ menu) changes the IP range.
 
@@ -88,7 +88,7 @@ The `devices` attributes aren't saved to the history database, because on larger
 
 Network Scanner remembers when it last saw each device, and splits devices into two lists:
 
-- **Active** (`sensor.network_scanner_devices`): devices found by the latest scan, plus devices seen within the last **Mark inactive after** minutes (30 by default). That grace period keeps a phone whose Wi-Fi is asleep from dropping out every time it skips a scan.
+- **Active** (`sensor.network_scanner_devices`): devices found by the latest scan, plus devices seen within the last **Mark inactive after** minutes (30 by default, or twice the scan interval if that's longer). That grace period keeps a phone whose Wi-Fi is asleep from dropping out every time it skips a scan.
 - **Inactive** (`sensor.network_scanner_inactive_devices`): devices in **Known devices** that aren't active. Unknown devices never appear here; they just leave the active list, so visitors' phones don't pile up.
 
 Every device in both lists has:
@@ -96,7 +96,7 @@ Every device in both lists has:
 - `status`: `active` or `inactive`.
 - `last_seen`: when a scan last found it, as an ISO 8601 time. In the inactive list, the IP address, vendor and hostname are the last ones seen. A named device that has never been seen has `last_seen: null` and empty address fields.
 
-Naming a device moves it between the lists straight away, without a new scan. If a scan fails, both sensors are unavailable until the next successful scan.
+Naming a device from a phone alert or with the `network_scanner.name_device` action moves it between the lists straight away. Naming it under **Configure** (**Name a new device** or **Settings**) takes effect once the scan that saving starts has finished. If a scan fails, both sensors are unavailable until the next successful scan.
 
 ## New device alerts
 
@@ -182,31 +182,27 @@ Entity IDs below are for a new install. If you upgraded from 1.x, your sensor is
 
 ```yaml
 type: markdown
-content: >
+content: |
   ## Devices
 
-  | IP Address | MAC Address | Name | Type | Hostname | Vendor |
-  |------------|-------------|------|------|----------|--------|
-
-  {% for device in state_attr('sensor.network_scanner_devices', 'devices') %}
-  | {{ device.ip }} | {{ device.mac }} | {{ device.name }} | {{ device.type }} | {{ device.hostname }} | {{ device.vendor }} |
+  | IP Address | MAC Address | Name | Type | Hostname | Vendor | Last seen |
+  |------------|-------------|------|------|----------|--------|-----------|
+  {% for device in state_attr('sensor.network_scanner_devices', 'devices') or [] -%}
+  | {{ device.ip }} | {{ device.mac }} | {{ device.name }} | {{ device.type }} | {{ device.hostname }} | {{ device.vendor }} | {{ time_since(as_datetime(device.last_seen)) }} ago |
   {% endfor %}
 ```
-
-To add when each device was last seen, add a `Last seen` column with `{{ relative_time(as_datetime(device.last_seen)) }} ago`.
 
 For the inactive devices:
 
 ```yaml
 type: markdown
-content: >
+content: |
   ## Inactive devices
 
   | Name | Last IP | MAC Address | Last seen |
   |------|---------|-------------|-----------|
-
-  {% for device in state_attr('sensor.network_scanner_inactive_devices', 'devices') %}
-  | {{ device.name }} | {{ device.ip }} | {{ device.mac }} | {{ relative_time(as_datetime(device.last_seen)) ~ ' ago' if device.last_seen else 'never' }} |
+  {% for device in state_attr('sensor.network_scanner_inactive_devices', 'devices') or [] -%}
+  | {{ device.name }} | {{ device.ip }} | {{ device.mac }} | {{ time_since(as_datetime(device.last_seen)) ~ ' ago' if device.last_seen else 'never' }} |
   {% endfor %}
 ```
 
@@ -272,10 +268,22 @@ columns:
 
 ## Upgrading to 3.0
 
-No changes are needed. What's different:
+Your settings and dashboard cards carry over. Check one thing in your automations:
+
+- **`sensor.network_scanner_devices` now changes at every scan**, because each device's `last_seen` updates. An automation with a state trigger on this sensor and no `to:` or `attribute:` now runs after every scan, not only when devices come and go. To keep it running only when the count changes, add `to: ~` to the trigger:
+
+  ```yaml
+  triggers:
+    - trigger: state
+      entity_id: sensor.network_scanner_devices
+      to: ~
+  ```
+
+What else is different:
 
 - **The Devices count now means active devices**, including devices seen within the last **Mark inactive after** minutes. It no longer dips when a phone skips a scan.
 - **Device list items gain `status` and `last_seen`.** Every existing key is unchanged, so dashboard cards keep working.
+- **Mark inactive after starts at 30 minutes, or twice your scan interval** if that's longer, until you set it.
 - **A new `sensor.network_scanner_inactive_devices`** lists named devices that are away.
 - **The scan interval is entered in minutes.** It's stored as before. A value that isn't a whole number of minutes, such as 90 seconds, is shown rounded (2 minutes) and saved that way the next time you save Settings.
 
@@ -301,7 +309,7 @@ What carries over:
 - **The integration fails to set up with "nmap isn't installed"**: install nmap on the Home Assistant host.
 - **Can't find the settings**: they're on the integration's page, not the device page. See [Where are the settings?](#changing-settings)
 - **No alert for a new device**: check that your phone is picked under **Configure > Settings > Send new-device alerts to**, and that notifications are allowed for the Home Assistant app. Each device alerts only the first time it's seen, never for devices found by the first scan after installing or updating, and never for devices already in **Known devices**. Alerts arrive after the next scan, so press **Scan now** to check straight away.
-- **A device shows inactive while it's on**: it isn't answering scans, which phones with their Wi-Fi asleep often do. Raise **Configure > Settings > Mark inactive after**.
+- **A device shows inactive while it's on**: it isn't answering scans, which phones with their Wi-Fi asleep often do. Raise **Configure > Settings > Mark inactive after**, and keep it longer than the scan interval.
 - **Scans take a long time**: scan a smaller range, or add `-T4 --host-timeout 5s` under **Configure > Settings > Extra nmap arguments**.
 - For anything else, download diagnostics from the integration's entry and attach them to an [issue](https://github.com/parvez/network_scanner/issues).
 
