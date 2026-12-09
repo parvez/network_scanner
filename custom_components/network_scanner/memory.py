@@ -4,14 +4,20 @@ from __future__ import annotations
 
 from collections.abc import Container
 from dataclasses import dataclass
-from datetime import datetime
-from typing import Any, TypedDict
+from datetime import datetime, timedelta
+from typing import Any, NotRequired, TypedDict
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN, MAX_NAMEABLE_DEVICES, STORAGE_SAVE_DELAY, STORAGE_VERSION
+from .const import (
+    DEFAULT_INACTIVE_AFTER,
+    DOMAIN,
+    MAX_NAMEABLE_DEVICES,
+    STORAGE_SAVE_DELAY,
+    STORAGE_VERSION,
+)
 
 
 class _StoredDevice(TypedDict):
@@ -20,6 +26,8 @@ class _StoredDevice(TypedDict):
     hostname: str
     first_seen: str
     last_seen: str
+    # Missing in memories saved before 3.1.0.
+    online_since: NotRequired[str]
 
 
 class _StoredData(TypedDict):
@@ -36,6 +44,8 @@ class RememberedDevice:
     hostname: str
     first_seen: datetime
     last_seen: datetime
+    # When it last came online; None until a scan after 3.1.0 has seen it.
+    online_since: datetime | None
 
 
 def _store(hass: HomeAssistant, entry_id: str) -> Store[_StoredData]:
@@ -65,8 +75,16 @@ class DeviceMemory:
             self._devices = dict(data["devices"])
             self._seeded = True
 
-    def record(self, devices: list[dict[str, Any]], now: datetime) -> list[str]:
+    def record(
+        self,
+        devices: list[dict[str, Any]],
+        now: datetime,
+        inactive_after: timedelta = timedelta(seconds=DEFAULT_INACTIVE_AFTER),
+    ) -> list[str]:
         """Remember the devices a scan found; return the MACs never seen before.
+
+        A device's online_since restarts when it's new, or was unseen for
+        longer than ``inactive_after`` (it had become inactive).
 
         Returns nothing until the memory is seeded by a scan with devices, and
         nothing once the memory is closed.
@@ -80,12 +98,20 @@ class DeviceMemory:
             previous = self._devices.get(mac)
             if previous is None:
                 new.append(mac)
+            online_since = seen_at
+            if (
+                previous is not None
+                and "online_since" in previous
+                and _parse(previous["last_seen"]) >= now - inactive_after
+            ):
+                online_since = previous["online_since"]
             self._devices[mac] = {
                 "ip": device["ip"],
                 "vendor": device["vendor"],
                 "hostname": device["hostname"],
                 "first_seen": previous["first_seen"] if previous else seen_at,
                 "last_seen": seen_at,
+                "online_since": online_since,
             }
         self._cap_times(now)
         self._store.async_delay_save(self._data, STORAGE_SAVE_DELAY)
@@ -102,8 +128,8 @@ class DeviceMemory:
         """
         seen_at = now.isoformat()
         for stored in self._devices.values():
-            for key in ("first_seen", "last_seen"):
-                if _parse(stored[key]) > now:
+            for key in ("first_seen", "last_seen", "online_since"):
+                if key in stored and _parse(stored[key]) > now:
                     stored[key] = seen_at
 
     def unknown_devices(
@@ -165,6 +191,9 @@ def _remembered(mac: str, stored: _StoredDevice) -> RememberedDevice:
         hostname=stored["hostname"],
         first_seen=_parse(stored["first_seen"]),
         last_seen=_parse(stored["last_seen"]),
+        online_since=(
+            _parse(stored["online_since"]) if "online_since" in stored else None
+        ),
     )
 
 
