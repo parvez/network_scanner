@@ -4,6 +4,8 @@
 - Status: agreed in conversation; the calls marked "Claude's call" are open to change
 - Target version: 3.0.0, released first as beta `v3.0.0-beta.1`
 
+> **Changed after review (owner's decision):** both settings are entered in **seconds**, not minutes. The scan interval stays as in 2.x (60 to 86,400). **Mark inactive after** takes 300 to 86,400, with a default of 1,800, or twice the scan interval if longer. This removes all minute conversion and rounding. Where this document says minutes for the settings, read seconds.
+
 ## Why
 
 The owner wants to see which devices are on the network now and which aren't, and when each was last seen, as two separate lists on a dashboard.
