@@ -98,19 +98,24 @@ class DeviceMemory:
     ) -> list[RememberedDevice]:
         """Return remembered devices not in ``known``, most recently seen first."""
         devices = [
-            RememberedDevice(
-                mac=mac,
-                ip=stored["ip"],
-                vendor=stored["vendor"],
-                hostname=stored["hostname"],
-                first_seen=_parse(stored["first_seen"]),
-                last_seen=_parse(stored["last_seen"]),
-            )
+            _remembered(mac, stored)
             for mac, stored in self._devices.items()
             if mac not in known
         ]
         devices.sort(key=lambda device: device.last_seen, reverse=True)
         return devices[:limit]
+
+    def get(self, mac: str) -> RememberedDevice | None:
+        """Return a remembered device by MAC, or None if it was never seen."""
+        stored = self._devices.get(mac)
+        return None if stored is None else _remembered(mac, stored)
+
+    def seen_since(self, cutoff: datetime) -> list[RememberedDevice]:
+        """Return devices last seen at or after ``cutoff``, most recent first."""
+        devices = [_remembered(mac, stored) for mac, stored in self._devices.items()]
+        devices = [device for device in devices if device.last_seen >= cutoff]
+        devices.sort(key=lambda device: device.last_seen, reverse=True)
+        return devices
 
     def __contains__(self, mac: object) -> bool:
         """Return whether a MAC has been seen."""
@@ -137,6 +142,17 @@ class DeviceMemory:
 
     def _data(self) -> _StoredData:
         return {"devices": dict(self._devices)}
+
+
+def _remembered(mac: str, stored: _StoredDevice) -> RememberedDevice:
+    return RememberedDevice(
+        mac=mac,
+        ip=stored["ip"],
+        vendor=stored["vendor"],
+        hostname=stored["hostname"],
+        first_seen=_parse(stored["first_seen"]),
+        last_seen=_parse(stored["last_seen"]),
+    )
 
 
 def _parse(value: str) -> datetime:
