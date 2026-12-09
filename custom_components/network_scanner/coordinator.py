@@ -106,7 +106,9 @@ class NetworkScannerCoordinator(DataUpdateCoordinator[ScanResult]):
         without_mac = len(hosts) - len(devices)
         self._update_missing_mac_issue(hosts_found=len(hosts), with_mac=len(devices))
         finished = dt_util.utcnow()
-        self._report_new_devices(devices, self.memory.record(devices, finished))
+        self._report_new_devices(
+            devices, self.memory.record(devices, finished, self.inactive_after)
+        )
         self._scanned = devices
         active, inactive = self._build_lists(devices, finished)
         return ScanResult(
@@ -126,7 +128,12 @@ class NetworkScannerCoordinator(DataUpdateCoordinator[ScanResult]):
         aren't active, most recently seen first, then those never seen.
         """
         active = [
-            {**device, "status": STATUS_ACTIVE, "last_seen": _seen_at(now)}
+            {
+                **device,
+                "status": STATUS_ACTIVE,
+                "last_seen": _seen_at(now),
+                "online_since": self._online_since(device["mac"], now),
+            }
             for device in scanned
         ]
         active_macs = {device["mac"] for device in scanned}
@@ -153,6 +160,7 @@ class NetworkScannerCoordinator(DataUpdateCoordinator[ScanResult]):
                     "hostname": "",
                     "status": STATUS_INACTIVE,
                     "last_seen": None,
+                    "online_since": None,
                 }
             )
         seen.sort(key=lambda device: device.last_seen, reverse=True)
@@ -173,7 +181,19 @@ class NetworkScannerCoordinator(DataUpdateCoordinator[ScanResult]):
             "hostname": remembered.hostname,
             "status": status,
             "last_seen": _seen_at(remembered.last_seen),
+            "online_since": (
+                _seen_at(remembered.online_since)
+                if status == STATUS_ACTIVE and remembered.online_since
+                else None
+            ),
         }
+
+    def _online_since(self, mac: str, now: datetime) -> str:
+        """Return when a device the scan found came online, from memory."""
+        remembered = self.memory.get(mac)
+        if remembered is None or remembered.online_since is None:
+            return _seen_at(now)
+        return _seen_at(remembered.online_since)
 
     @property
     def scanned(self) -> list[dict[str, Any]]:
