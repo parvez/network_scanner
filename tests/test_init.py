@@ -82,6 +82,7 @@ async def test_setup_and_first_scan(
             "hostname": "router.lan",
             "status": "active",
             "last_seen": seen,
+            "online_since": seen,
         },
         {
             "ip": "192.168.1.9",
@@ -92,6 +93,7 @@ async def test_setup_and_first_scan(
             "hostname": "",
             "status": "active",
             "last_seen": seen,
+            "online_since": seen,
         },
         {
             "ip": "192.168.1.10",
@@ -102,6 +104,7 @@ async def test_setup_and_first_scan(
             "hostname": "",
             "status": "active",
             "last_seen": seen,
+            "online_since": seen,
         },
     ]
     assert dt_util.parse_datetime(hass.states.get(LAST_SCAN_SENSOR).state)
