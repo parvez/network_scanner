@@ -40,5 +40,5 @@ There is one sensible way to do this: record the field where `last_seen` is alre
 
 ## Claude's calls
 
-- **What counts as away:** "came online" means seen after being unseen for longer than **Mark inactive after**, the same rule that makes a device inactive.
+- **What counts as away (corrected after review):** "came online" means found by a scan after being inactive at the previous scan, that is, unseen for longer than **Mark inactive after** as of that scan. The first version compared the gap between two sightings, which restarted devices that only skipped a scan.
 - **Version:** 3.1.0, a new feature with no breaking change.

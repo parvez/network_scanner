@@ -76,7 +76,7 @@ Extra nmap arguments are added after `-sn` (ping scan), for example `-T4 --host-
 
 | Entity | Description |
 |---|---|
-| `sensor.network_scanner_devices` | Number of [active devices](#active-and-inactive-devices). The `devices` attribute lists each one's `ip`, `mac`, `name`, `type`, `vendor`, `hostname`, `status` and `last_seen`. |
+| `sensor.network_scanner_devices` | Number of [active devices](#active-and-inactive-devices). The `devices` attribute lists each one's `ip`, `mac`, `name`, `type`, `vendor`, `hostname`, `status`, `last_seen` and `online_since`. |
 | `sensor.network_scanner_inactive_devices` | Number of named devices that are [inactive](#active-and-inactive-devices). Its `devices` attribute lists them with the same keys, most recently seen first. |
 | `sensor.network_scanner_last_scan` | When the last successful scan finished (diagnostic). |
 | `button.network_scanner_scan_now` | Starts a scan immediately. Use the `button.press` action to scan from an automation. |
@@ -96,7 +96,7 @@ Every device in both lists has:
 
 - `status`: `active` or `inactive`.
 - `last_seen`: when a scan last found it, as an ISO 8601 time to the second. For devices the latest scan found, it's exactly the state of `sensor.network_scanner_last_scan`, so a template can tell them apart from devices kept active by the grace period. In the inactive list, the IP address, vendor and hostname are the last ones seen. A named device that has never been seen has `last_seen: null` and empty address fields.
-- `online_since`: for active devices, when the device last came online, to the second. Skipping scans within the grace period doesn't restart it; being away longer than **Mark inactive after** does. It survives restarts, and is `null` for inactive devices. After updating to 3.1, it starts from the first scan after the update.
+- `online_since`: for active devices, when the device last came online, to the second. Skipping scans doesn't restart it as long as the device stays in the active list; becoming inactive does. It survives Home Assistant restarts shorter than **Mark inactive after**. It's `null` for inactive devices. After updating to 3.1 it starts from the first scan after the update, so a device kept active by the grace period can show `null` until it's found again.
 
 Naming a device from a phone alert or with the `network_scanner.name_device` action moves it between the lists straight away. Naming it under **Configure** (**Name a new device** or **Settings**) takes effect once the scan that saving starts has finished. If a scan fails, both sensors are unavailable until the next successful scan.
 
@@ -305,7 +305,7 @@ columns:
       x.vendor
       + (x.hostname ? '<br><small>' + x.hostname.replace(/</g, '&lt;') + '</small>' : '')
       + '<br><small>'
-      + (x.online_since ? 'Online · ' + (m => m < 1 ? 'just now' : m < 60 ? m + ' min' : m < 1440 ? Math.round(m / 60) + ' h' : Math.round(m / 1440) + ' d')(Math.round((Date.now() - new Date(x.online_since)) / 60000)) : 'Online')
+      + (x.online_since ? 'Online · ' + (m => m < 1 ? 'just now' : m < 60 ? m + ' min' : m < 1440 ? Math.floor(m / 60) + ' h' : Math.floor(m / 1440) + ' d')(Math.round((Date.now() - new Date(x.online_since)) / 60000)) : 'Online')
       + '</small>'
 ```
 
@@ -329,7 +329,7 @@ columns:
     modify: >-
       (x.vendor ? x.vendor + '<br>' : '')
       + '<small>'
-      + (x.last_seen ? (m => m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago')(Math.round((Date.now() - new Date(x.last_seen)) / 60000)) : 'never')
+      + (x.last_seen ? (m => m < 60 ? m + ' min ago' : m < 1440 ? Math.floor(m / 60) + ' h ago' : Math.floor(m / 1440) + ' d ago')(Math.round((Date.now() - new Date(x.last_seen)) / 60000)) : 'never')
       + '</small>'
 ```
 
