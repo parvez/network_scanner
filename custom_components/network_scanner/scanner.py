@@ -116,10 +116,11 @@ def validate_device_name(name: str) -> str | None:
     """Return ``name`` stripped, or None if it's empty or would break the list.
 
     A ``;`` would split the name into fields and a line break would split the
-    line, so neither is allowed.
+    line, so neither is allowed. Line breaks are whatever ``str.splitlines``
+    splits on, since that's how the device list is read.
     """
     name = name.strip()
-    if not name or any(char in name for char in ";\n\r"):
+    if not name or ";" in name or len(name.splitlines()) != 1:
         return None
     return name
 
@@ -151,6 +152,26 @@ def set_device_name(text: str, mac: str, name: str) -> str:
     if text and not text.endswith(("\n", "\r")):
         text += "\n"
     return f"{text}{mac};{name}"
+
+
+def merge_device_names(edited: str, shown: str, current: str) -> str:
+    """Return a form's edited device list with names saved since it was shown.
+
+    ``shown`` is the list the form displayed, ``edited`` what was submitted,
+    and ``current`` the list saved now. A device named or renamed elsewhere in
+    the meantime (a phone reply, Name a new device, the name_device action)
+    is applied to ``edited``, unless the form changed that device too: then
+    the form's version is kept.
+    """
+    shown_devices = parse_device_list(shown)[0]
+    edited_devices = parse_device_list(edited)[0]
+    for mac, device in parse_device_list(current)[0].items():
+        if shown_devices.get(mac) == device:
+            continue
+        if edited_devices.get(mac) != shown_devices.get(mac):
+            continue
+        edited = set_device_name(edited, mac, device.name)
+    return edited
 
 
 def _octet_values(spec: str) -> list[int]:

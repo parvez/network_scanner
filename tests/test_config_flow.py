@@ -648,3 +648,80 @@ async def test_name_device_step_does_not_wait_for_clearing(
 
     release.set()
     await hass.async_block_till_done(wait_background_tasks=True)
+
+
+async def _name_while_settings_open(
+    hass: HomeAssistant, entry: MockConfigEntry
+) -> dict:
+    """Open Settings, then name a device elsewhere before the form is submitted."""
+    result = await open_step(hass, entry, "settings")
+    await hass.services.async_call(
+        DOMAIN,
+        "name_device",
+        {"mac": "AA:BB:CC:00:00:09", "name": "Phone"},
+        blocking=True,
+    )
+    return result
+
+
+async def test_settings_keeps_name_saved_while_open(
+    hass: HomeAssistant, fake_nmap: FakeNmap, config_entry: MockConfigEntry
+) -> None:
+    """Saving Settings unchanged keeps a name saved while the form was open."""
+    await setup_entry(hass, config_entry)
+    result = await _name_while_settings_open(hass, config_entry)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {
+            CONF_DEVICES: "bc:14:14:f1:81:1b;Brother Printer;Printer",
+            CONF_SCAN_INTERVAL: 120,
+        },
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert config_entry.options[CONF_DEVICES] == (
+        "bc:14:14:f1:81:1b;Brother Printer;Printer\nAA:BB:CC:00:00:09;Phone"
+    )
+    assert config_entry.options[CONF_SCAN_INTERVAL] == 120
+
+
+async def test_settings_merges_name_saved_while_open(
+    hass: HomeAssistant, fake_nmap: FakeNmap, config_entry: MockConfigEntry
+) -> None:
+    """Edits made in the form and a name saved meanwhile are both kept."""
+    await setup_entry(hass, config_entry)
+    result = await _name_while_settings_open(hass, config_entry)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {
+            CONF_DEVICES: "bc:14:14:f1:81:1b;Office printer;Printer\n"
+            "aa:bb:cc:00:00:01;Router",
+            CONF_SCAN_INTERVAL: 900,
+        },
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert config_entry.options[CONF_DEVICES] == (
+        "bc:14:14:f1:81:1b;Office printer;Printer\n"
+        "aa:bb:cc:00:00:01;Router\n"
+        "AA:BB:CC:00:00:09;Phone"
+    )
+
+
+async def test_settings_edit_wins_over_name_saved_while_open(
+    hass: HomeAssistant, fake_nmap: FakeNmap, config_entry: MockConfigEntry
+) -> None:
+    """If the form also names that device, the form's name is kept."""
+    await setup_entry(hass, config_entry)
+    result = await _name_while_settings_open(hass, config_entry)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {
+            CONF_DEVICES: "bc:14:14:f1:81:1b;Brother Printer;Printer\n"
+            "aa:bb:cc:00:00:09;Ana's phone;Phone",
+            CONF_SCAN_INTERVAL: 900,
+        },
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert config_entry.options[CONF_DEVICES] == (
+        "bc:14:14:f1:81:1b;Brother Printer;Printer\naa:bb:cc:00:00:09;Ana's phone;Phone"
+    )
