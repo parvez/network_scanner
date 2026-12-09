@@ -40,6 +40,7 @@ async def async_get_config_entry_diagnostics(
         else {
             "finished": result.finished.isoformat(),
             "devices_found": len(result.devices),
+            "scanned_devices": len(coordinator.scanned),
             "known_devices_found": sum(
                 1
                 for device in result.devices

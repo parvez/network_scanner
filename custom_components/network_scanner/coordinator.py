@@ -47,6 +47,11 @@ class ScanResult:
     inactive: list[dict[str, Any]]
 
 
+def _seen_at(moment: datetime) -> str:
+    """Format a last-seen time to the second, as timestamp sensors show times."""
+    return moment.isoformat(timespec="seconds")
+
+
 def missing_mac_issue_id(entry_id: str) -> str:
     """Return the repair issue ID used for an entry."""
     return f"{ISSUE_MISSING_MAC}_{entry_id}"
@@ -121,7 +126,7 @@ class NetworkScannerCoordinator(DataUpdateCoordinator[ScanResult]):
         aren't active, most recently seen first, then those never seen.
         """
         active = [
-            {**device, "status": STATUS_ACTIVE, "last_seen": now.isoformat()}
+            {**device, "status": STATUS_ACTIVE, "last_seen": _seen_at(now)}
             for device in scanned
         ]
         active_macs = {device["mac"] for device in scanned}
@@ -167,8 +172,13 @@ class NetworkScannerCoordinator(DataUpdateCoordinator[ScanResult]):
             "vendor": remembered.vendor,
             "hostname": remembered.hostname,
             "status": status,
-            "last_seen": remembered.last_seen.isoformat(),
+            "last_seen": _seen_at(remembered.last_seen),
         }
+
+    @property
+    def scanned(self) -> list[dict[str, Any]]:
+        """Return the devices the latest scan itself found."""
+        return self._scanned
 
     def _name_and_type(self, mac: str) -> tuple[str, str]:
         """Return a device's name and type from Known devices."""

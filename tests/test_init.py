@@ -70,7 +70,7 @@ async def test_setup_and_first_scan(
     # The host without a MAC (Home Assistant's own machine) isn't counted.
     assert state.state == "3"
     assert state.attributes[ATTR_UNIT_OF_MEASUREMENT] == "Devices"
-    seen = config_entry.runtime_data.data.finished.isoformat()
+    seen = config_entry.runtime_data.data.finished.isoformat(timespec="seconds")
     # Version 1's keys, plus status and last_seen from 3.0.
     assert state.attributes["devices"] == [
         {
