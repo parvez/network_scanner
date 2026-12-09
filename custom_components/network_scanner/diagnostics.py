@@ -30,6 +30,7 @@ async def async_get_config_entry_diagnostics(
         "nmap_arguments": coordinator.scanner.arguments,
         "known_devices": len(coordinator.known_devices),
         "remembered_devices": len(coordinator.memory),
+        "inactive_devices": len(coordinator.data.inactive) if coordinator.data else 0,
         "last_update_success": coordinator.last_update_success,
         "last_exception": repr(coordinator.last_exception)
         if coordinator.last_exception
