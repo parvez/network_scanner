@@ -64,8 +64,8 @@ Devices that aren't in the list show as `Unknown Device`.
 **Configure** opens a menu:
 
 - **Settings** changes the known devices, the scan interval, **Mark inactive after**, extra nmap arguments, and which phones get [new device alerts](#new-device-alerts). Saving applies the change and starts a new scan.
-  - **Scan interval**: minutes between scans, from 1 minute to 1 day (default 15).
-  - **Mark inactive after**: how many minutes a device can go unseen before it counts as [inactive](#active-and-inactive-devices), from 5 minutes to 1 day. Until you set it, it's 30 minutes or twice the scan interval, whichever is longer. Keep it longer than the scan interval: at the scan interval or shorter, a device that misses a single scan shows as inactive.
+  - **Scan interval**: seconds between scans, from 60 to 86,400 (1 day). The default is 900 (15 minutes).
+  - **Mark inactive after**: how many seconds a device can go unseen before it counts as [inactive](#active-and-inactive-devices), from 300 (5 minutes) to 86,400 (1 day). Until you set it, it's 1,800 (30 minutes) or twice the scan interval, whichever is longer. Keep it longer than the scan interval: at the scan interval or shorter, a device that misses a single scan shows as inactive.
 - **Name a new device** lists the unknown devices Network Scanner has seen, so you can name one without typing its MAC address.
 - **Reconfigure** (in the ⋮ menu) changes the IP range.
 
@@ -88,7 +88,7 @@ The `devices` attributes aren't saved to the history database, because on larger
 
 Network Scanner remembers when it last saw each device, and splits devices into two lists:
 
-- **Active** (`sensor.network_scanner_devices`): devices found by the latest scan, plus devices seen within the last **Mark inactive after** minutes (30 by default, or twice the scan interval if that's longer). That grace period keeps a phone whose Wi-Fi is asleep from dropping out every time it skips a scan.
+- **Active** (`sensor.network_scanner_devices`): devices found by the latest scan, plus devices seen within the last **Mark inactive after** seconds (1,800, or 30 minutes, by default, or twice the scan interval if that's longer). That grace period keeps a phone whose Wi-Fi is asleep from dropping out every time it skips a scan.
 - **Inactive** (`sensor.network_scanner_inactive_devices`): devices in **Known devices** that aren't active. Unknown devices never appear here; they just leave the active list, so visitors' phones don't pile up.
 
 Every device in both lists has:
@@ -281,11 +281,10 @@ Your settings and dashboard cards carry over. Check one thing in your automation
 
 What else is different:
 
-- **The Devices count now means active devices**, including devices seen within the last **Mark inactive after** minutes. It no longer dips when a phone skips a scan.
+- **The Devices count now means active devices**, including devices seen within the last **Mark inactive after** seconds. It no longer dips when a phone skips a scan.
 - **Device list items gain `status` and `last_seen`.** Every existing key is unchanged, so dashboard cards keep working.
-- **Mark inactive after starts at 30 minutes, or twice your scan interval** if that's longer, until you set it.
+- **A new setting, Mark inactive after**, starts at 1,800 seconds (30 minutes), or twice your scan interval if that's longer, until you set it.
 - **A new `sensor.network_scanner_inactive_devices`** lists named devices that are away.
-- **The scan interval is entered in minutes.** It's stored as before. A value that isn't a whole number of minutes, such as 90 seconds, is shown rounded (2 minutes) and saved that way the next time you save Settings.
 
 ## Upgrading to 2.0
 

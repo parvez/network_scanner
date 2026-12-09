@@ -81,16 +81,15 @@ _DEVICES_FIELD = {
 
 USER_SCHEMA = vol.Schema({**_IP_RANGE_FIELD, **_DEVICES_FIELD})
 RECONFIGURE_SCHEMA = vol.Schema(_IP_RANGE_FIELD)
-# Both intervals are stored in seconds and shown in whole minutes.
 
 
-def _minutes_selector(min_seconds: int, max_seconds: int) -> NumberSelector:
+def _seconds_selector(min_seconds: int, max_seconds: int) -> NumberSelector:
     return NumberSelector(
         NumberSelectorConfig(
-            min=min_seconds // 60,
-            max=max_seconds // 60,
+            min=min_seconds,
+            max=max_seconds,
             step=1,
-            unit_of_measurement="min",
+            unit_of_measurement="s",
             mode=NumberSelectorMode.BOX,
         )
     )
@@ -100,11 +99,11 @@ OPTIONS_SCHEMA = vol.Schema(
     {
         **_DEVICES_FIELD,
         vol.Required(
-            CONF_SCAN_INTERVAL, default=DEFAULT_SCAN_INTERVAL // 60
-        ): _minutes_selector(MIN_SCAN_INTERVAL, MAX_SCAN_INTERVAL),
+            CONF_SCAN_INTERVAL, default=DEFAULT_SCAN_INTERVAL
+        ): _seconds_selector(MIN_SCAN_INTERVAL, MAX_SCAN_INTERVAL),
         vol.Required(
-            CONF_INACTIVE_AFTER, default=DEFAULT_INACTIVE_AFTER // 60
-        ): _minutes_selector(MIN_INACTIVE_AFTER, MAX_INACTIVE_AFTER),
+            CONF_INACTIVE_AFTER, default=DEFAULT_INACTIVE_AFTER
+        ): _seconds_selector(MIN_INACTIVE_AFTER, MAX_INACTIVE_AFTER),
         vol.Optional(CONF_EXTRA_ARGUMENTS): TextSelector(),
         vol.Optional(CONF_NOTIFY_DEVICES): DeviceSelector(
             DeviceSelectorConfig(
@@ -119,15 +118,9 @@ _DEVICE = "device"
 _NAME = "name"
 
 
-def _options_in_minutes(options: Mapping[str, Any]) -> dict[str, Any]:
-    """Return the options with both intervals in whole minutes, for the form."""
-    return {
-        **options,
-        CONF_SCAN_INTERVAL: round(
-            options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL) / 60
-        ),
-        CONF_INACTIVE_AFTER: round(inactive_after_seconds(options) / 60),
-    }
+def _settings_values(options: Mapping[str, Any]) -> dict[str, Any]:
+    """Return the options as Settings shows them, with the grace period filled in."""
+    return {**options, CONF_INACTIVE_AFTER: inactive_after_seconds(options)}
 
 
 def device_label(device: RememberedDevice) -> str:
@@ -366,8 +359,8 @@ class NetworkScannerOptionsFlow(OptionsFlowWithReload):
                 return self.async_create_entry(
                     data={
                         CONF_DEVICES: devices,
-                        CONF_SCAN_INTERVAL: int(user_input[CONF_SCAN_INTERVAL]) * 60,
-                        CONF_INACTIVE_AFTER: int(user_input[CONF_INACTIVE_AFTER]) * 60,
+                        CONF_SCAN_INTERVAL: int(user_input[CONF_SCAN_INTERVAL]),
+                        CONF_INACTIVE_AFTER: int(user_input[CONF_INACTIVE_AFTER]),
                         CONF_EXTRA_ARGUMENTS: extra_arguments,
                         CONF_NOTIFY_DEVICES: user_input.get(CONF_NOTIFY_DEVICES, []),
                     }
@@ -379,7 +372,7 @@ class NetworkScannerOptionsFlow(OptionsFlowWithReload):
             step_id="settings",
             data_schema=self.add_suggested_values_to_schema(
                 OPTIONS_SCHEMA,
-                user_input or _options_in_minutes(self.config_entry.options),
+                user_input or _settings_values(self.config_entry.options),
             ),
             errors=errors,
             description_placeholders=placeholders,

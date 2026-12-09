@@ -427,7 +427,7 @@ async def test_options_flow(
         result["flow_id"],
         {
             CONF_DEVICES: "aa:bb:cc:00:00:09;Phone;Mobile",
-            CONF_SCAN_INTERVAL: 2.0,
+            CONF_SCAN_INTERVAL: 120.0,
             CONF_EXTRA_ARGUMENTS: " -T4  --host-timeout 5s ",
         },
     )
@@ -456,7 +456,7 @@ async def test_options_flow_clear_fields(
     await setup_entry(hass, config_entry)
     result = await open_step(hass, config_entry, "settings")
     result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {CONF_SCAN_INTERVAL: 15}
+        result["flow_id"], {CONF_SCAN_INTERVAL: 900}
     )
     await hass.async_block_till_done(wait_background_tasks=True)
     assert config_entry.options == {
@@ -472,15 +472,15 @@ async def test_options_flow_clear_fields(
     ("user_input", "errors"),
     [
         (
-            {CONF_DEVICES: "nonsense", CONF_SCAN_INTERVAL: 15},
+            {CONF_DEVICES: "nonsense", CONF_SCAN_INTERVAL: 900},
             {CONF_DEVICES: "invalid_devices"},
         ),
         (
-            {CONF_SCAN_INTERVAL: 15, CONF_EXTRA_ARGUMENTS: "-oN /config/x.txt"},
+            {CONF_SCAN_INTERVAL: 900, CONF_EXTRA_ARGUMENTS: "-oN /config/x.txt"},
             {CONF_EXTRA_ARGUMENTS: "invalid_arguments"},
         ),
         (
-            {CONF_SCAN_INTERVAL: 15, CONF_EXTRA_ARGUMENTS: "--host-timeout '5s"},
+            {CONF_SCAN_INTERVAL: 900, CONF_EXTRA_ARGUMENTS: "--host-timeout '5s"},
             {CONF_EXTRA_ARGUMENTS: "invalid_arguments"},
         ),
     ],
@@ -533,7 +533,7 @@ async def test_settings_saves_phones(
     await setup_entry(hass, config_entry)
     result = await open_step(hass, config_entry, "settings")
     result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {CONF_SCAN_INTERVAL: 15, CONF_NOTIFY_DEVICES: [phone[0]]}
+        result["flow_id"], {CONF_SCAN_INTERVAL: 900, CONF_NOTIFY_DEVICES: [phone[0]]}
     )
     await hass.async_block_till_done(wait_background_tasks=True)
     assert result["type"] is FlowResultType.CREATE_ENTRY
@@ -677,7 +677,7 @@ async def test_settings_keeps_name_saved_while_open(
         result["flow_id"],
         {
             CONF_DEVICES: "bc:14:14:f1:81:1b;Brother Printer;Printer",
-            CONF_SCAN_INTERVAL: 2,
+            CONF_SCAN_INTERVAL: 120,
         },
     )
     await hass.async_block_till_done(wait_background_tasks=True)
@@ -699,7 +699,7 @@ async def test_settings_merges_name_saved_while_open(
         {
             CONF_DEVICES: "bc:14:14:f1:81:1b;Office printer;Printer\n"
             "aa:bb:cc:00:00:01;Router",
-            CONF_SCAN_INTERVAL: 15,
+            CONF_SCAN_INTERVAL: 900,
         },
     )
     await hass.async_block_till_done(wait_background_tasks=True)
@@ -721,7 +721,7 @@ async def test_settings_edit_wins_over_name_saved_while_open(
         {
             CONF_DEVICES: "bc:14:14:f1:81:1b;Brother Printer;Printer\n"
             "aa:bb:cc:00:00:09;Ana's phone;Phone",
-            CONF_SCAN_INTERVAL: 15,
+            CONF_SCAN_INTERVAL: 900,
         },
     )
     await hass.async_block_till_done(wait_background_tasks=True)
@@ -738,31 +738,31 @@ def suggested(result: dict) -> dict[str, object]:
     }
 
 
-async def test_settings_show_minutes(
+async def test_settings_show_seconds(
     hass: HomeAssistant, fake_nmap: FakeNmap, config_entry: MockConfigEntry
 ) -> None:
-    """Settings shows stored seconds as minutes, and saving unchanged keeps them."""
+    """Settings shows both intervals in seconds, and saving unchanged keeps them."""
     await setup_entry(hass, config_entry)
     result = await open_step(hass, config_entry, "settings")
-    assert suggested(result)[CONF_SCAN_INTERVAL] == 15
-    assert suggested(result)[CONF_INACTIVE_AFTER] == 30
+    assert suggested(result)[CONF_SCAN_INTERVAL] == 900
+    assert suggested(result)[CONF_INACTIVE_AFTER] == 1800
 
     result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {CONF_SCAN_INTERVAL: 15, CONF_INACTIVE_AFTER: 30}
+        result["flow_id"], {CONF_SCAN_INTERVAL: 900, CONF_INACTIVE_AFTER: 1800}
     )
     await hass.async_block_till_done(wait_background_tasks=True)
     assert config_entry.options[CONF_SCAN_INTERVAL] == 900
     assert config_entry.options[CONF_INACTIVE_AFTER] == 1800
 
 
-async def test_settings_save_minutes_as_seconds(
+async def test_settings_save_seconds(
     hass: HomeAssistant, fake_nmap: FakeNmap, config_entry: MockConfigEntry
 ) -> None:
-    """Minutes entered in Settings are stored as seconds."""
+    """Seconds entered in Settings are stored as they are."""
     await setup_entry(hass, config_entry)
     result = await open_step(hass, config_entry, "settings")
     result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {CONF_SCAN_INTERVAL: 5, CONF_INACTIVE_AFTER: 15}
+        result["flow_id"], {CONF_SCAN_INTERVAL: 300, CONF_INACTIVE_AFTER: 900}
     )
     await hass.async_block_till_done(wait_background_tasks=True)
     assert config_entry.options[CONF_SCAN_INTERVAL] == 300
@@ -770,10 +770,10 @@ async def test_settings_save_minutes_as_seconds(
     assert config_entry.runtime_data.update_interval.total_seconds() == 300
 
 
-async def test_settings_round_odd_seconds(
+async def test_settings_keep_odd_seconds(
     hass: HomeAssistant, fake_nmap: FakeNmap, config_entry: MockConfigEntry
 ) -> None:
-    """A stored interval that isn't whole minutes shows rounded, and saves rounded."""
+    """An interval that isn't whole minutes is shown and saved unchanged."""
     config_entry.add_to_hass(hass)
     hass.config_entries.async_update_entry(
         config_entry, options={**config_entry.options, CONF_SCAN_INTERVAL: 90}
@@ -782,23 +782,23 @@ async def test_settings_round_odd_seconds(
     await hass.async_block_till_done(wait_background_tasks=True)
 
     result = await open_step(hass, config_entry, "settings")
-    assert suggested(result)[CONF_SCAN_INTERVAL] == 2
+    assert suggested(result)[CONF_SCAN_INTERVAL] == 90
     result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {CONF_SCAN_INTERVAL: 2, CONF_INACTIVE_AFTER: 30}
+        result["flow_id"], {CONF_SCAN_INTERVAL: 90, CONF_INACTIVE_AFTER: 1800}
     )
     await hass.async_block_till_done(wait_background_tasks=True)
-    assert config_entry.options[CONF_SCAN_INTERVAL] == 120
+    assert config_entry.options[CONF_SCAN_INTERVAL] == 90
 
 
 async def test_settings_inactive_after_minimum(
     hass: HomeAssistant, fake_nmap: FakeNmap, config_entry: MockConfigEntry
 ) -> None:
-    """Mark inactive after can't be under 5 minutes."""
+    """Mark inactive after can't be under 300 seconds."""
     await setup_entry(hass, config_entry)
     result = await open_step(hass, config_entry, "settings")
     with pytest.raises(InvalidData):
         await hass.config_entries.options.async_configure(
-            result["flow_id"], {CONF_SCAN_INTERVAL: 15, CONF_INACTIVE_AFTER: 4}
+            result["flow_id"], {CONF_SCAN_INTERVAL: 900, CONF_INACTIVE_AFTER: 299}
         )
 
 
@@ -813,4 +813,4 @@ async def test_settings_suggest_grace_for_long_interval(
     await hass.config_entries.async_setup(config_entry.entry_id)
     await hass.async_block_till_done(wait_background_tasks=True)
     result = await open_step(hass, config_entry, "settings")
-    assert suggested(result)[CONF_INACTIVE_AFTER] == 120
+    assert suggested(result)[CONF_INACTIVE_AFTER] == 7200
