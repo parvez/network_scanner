@@ -70,6 +70,8 @@ async def test_setup_and_first_scan(
     # The host without a MAC (Home Assistant's own machine) isn't counted.
     assert state.state == "3"
     assert state.attributes[ATTR_UNIT_OF_MEASUREMENT] == "Devices"
+    seen = config_entry.runtime_data.data.finished.isoformat(timespec="seconds")
+    # Version 1's keys, plus status and last_seen from 3.0.
     assert state.attributes["devices"] == [
         {
             "ip": "192.168.1.1",
@@ -78,6 +80,8 @@ async def test_setup_and_first_scan(
             "type": "Unknown Device",
             "vendor": "Router Co",
             "hostname": "router.lan",
+            "status": "active",
+            "last_seen": seen,
         },
         {
             "ip": "192.168.1.9",
@@ -86,6 +90,8 @@ async def test_setup_and_first_scan(
             "type": "Unknown Device",
             "vendor": "Unknown",
             "hostname": "",
+            "status": "active",
+            "last_seen": seen,
         },
         {
             "ip": "192.168.1.10",
@@ -94,6 +100,8 @@ async def test_setup_and_first_scan(
             "type": "Printer",
             "vendor": "Brother",
             "hostname": "",
+            "status": "active",
+            "last_seen": seen,
         },
     ]
     assert dt_util.parse_datetime(hass.states.get(LAST_SCAN_SENSOR).state)
@@ -136,7 +144,7 @@ async def test_scan_now_button(
 ) -> None:
     """Pressing Scan now runs a scan immediately."""
     await setup_entry(hass, config_entry)
-    fake_nmap.hosts.pop("192.168.1.9")
+    add_new_host(fake_nmap)
 
     await hass.services.async_call(
         BUTTON_DOMAIN, SERVICE_PRESS, {ATTR_ENTITY_ID: SCAN_BUTTON}, blocking=True
@@ -144,7 +152,7 @@ async def test_scan_now_button(
     await hass.async_block_till_done(wait_background_tasks=True)
 
     assert len(fake_nmap.scans) == 2
-    assert hass.states.get(DEVICES_SENSOR).state == "2"
+    assert hass.states.get(DEVICES_SENSOR).state == "4"
 
 
 async def test_scan_failure_and_recovery(
@@ -416,6 +424,7 @@ async def test_diagnostics(
     assert first["mac"] == first["name"] == first["hostname"] == "**REDACTED**"
     assert first["ip"] == "192.168.1.1"
     assert diagnostics["remembered_devices"] == 3
+    assert diagnostics["inactive_devices"] == 0
 
 
 async def test_new_device_event(

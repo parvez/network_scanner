@@ -9,6 +9,9 @@
       "devices": {
         "default": "mdi:lan"
       },
+      "inactive_devices": {
+        "default": "mdi:lan-disconnect"
+      },
       "last_scan": {
         "default": "mdi:clock-check-outline"
       }

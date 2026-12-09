@@ -32,13 +32,14 @@ async def async_setup_entry(
     async_add_entities(
         [
             NetworkScannerDevicesSensor(coordinator),
+            NetworkScannerInactiveDevicesSensor(coordinator),
             NetworkScannerLastScanSensor(coordinator),
         ]
     )
 
 
 class NetworkScannerDevicesSensor(NetworkScannerEntity, SensorEntity):
-    """Number of devices found, with the device list as an attribute."""
+    """Number of active devices, with the device list as an attribute."""
 
     _attr_translation_key = "devices"
     _attr_native_unit_of_measurement = "Devices"
@@ -53,17 +54,44 @@ class NetworkScannerDevicesSensor(NetworkScannerEntity, SensorEntity):
 
     @property
     def native_value(self) -> int | None:
-        """Return the number of devices found in the last scan."""
+        """Return the number of active devices."""
         if self.coordinator.data is None:
             return None
         return len(self.coordinator.data.devices)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        """Return the devices found in the last scan."""
+        """Return the active devices."""
         if self.coordinator.data is None:
             return {ATTR_DEVICES: []}
         return {ATTR_DEVICES: self.coordinator.data.devices}
+
+
+class NetworkScannerInactiveDevicesSensor(NetworkScannerEntity, SensorEntity):
+    """Number of named devices that are inactive, with them as an attribute."""
+
+    _attr_translation_key = "inactive_devices"
+    _attr_native_unit_of_measurement = "Devices"
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _unrecorded_attributes = frozenset({ATTR_DEVICES})
+
+    def __init__(self, coordinator: NetworkScannerCoordinator) -> None:
+        """Initialize the sensor."""
+        super().__init__(coordinator, "inactive_devices")
+
+    @property
+    def native_value(self) -> int | None:
+        """Return the number of inactive named devices."""
+        if self.coordinator.data is None:
+            return None
+        return len(self.coordinator.data.inactive)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Return the inactive named devices, most recently seen first."""
+        if self.coordinator.data is None:
+            return {ATTR_DEVICES: []}
+        return {ATTR_DEVICES: self.coordinator.data.inactive}
 
 
 class NetworkScannerLastScanSensor(NetworkScannerEntity, SensorEntity):

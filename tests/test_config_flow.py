@@ -11,13 +11,14 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from homeassistant.config_entries import SOURCE_USER, ConfigEntryState
 from homeassistant.core import HomeAssistant, ServiceCall
-from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.data_entry_flow import FlowResultType, InvalidData
 from homeassistant.helpers import device_registry as dr
 
 from custom_components.network_scanner.config_flow import _async_suggest_ip_range
 from custom_components.network_scanner.const import (
     CONF_DEVICES,
     CONF_EXTRA_ARGUMENTS,
+    CONF_INACTIVE_AFTER,
     CONF_IP_RANGE,
     CONF_NOTIFY_DEVICES,
     CONF_SCAN_INTERVAL,
@@ -436,6 +437,7 @@ async def test_options_flow(
     assert config_entry.options == {
         CONF_DEVICES: "aa:bb:cc:00:00:09;Phone;Mobile",
         CONF_SCAN_INTERVAL: 120,
+        CONF_INACTIVE_AFTER: 1800,
         CONF_EXTRA_ARGUMENTS: "-T4  --host-timeout 5s",
         CONF_NOTIFY_DEVICES: [],
     }
@@ -460,6 +462,7 @@ async def test_options_flow_clear_fields(
     assert config_entry.options == {
         CONF_DEVICES: "",
         CONF_SCAN_INTERVAL: 900,
+        CONF_INACTIVE_AFTER: 1800,
         CONF_EXTRA_ARGUMENTS: "",
         CONF_NOTIFY_DEVICES: [],
     }
@@ -725,3 +728,89 @@ async def test_settings_edit_wins_over_name_saved_while_open(
     assert config_entry.options[CONF_DEVICES] == (
         "bc:14:14:f1:81:1b;Brother Printer;Printer\naa:bb:cc:00:00:09;Ana's phone;Phone"
     )
+
+
+def suggested(result: dict) -> dict[str, object]:
+    """Return the values a form shows when it opens."""
+    return {
+        str(key): (key.description or {}).get("suggested_value")
+        for key in result["data_schema"].schema
+    }
+
+
+async def test_settings_show_seconds(
+    hass: HomeAssistant, fake_nmap: FakeNmap, config_entry: MockConfigEntry
+) -> None:
+    """Settings shows both intervals in seconds, and saving unchanged keeps them."""
+    await setup_entry(hass, config_entry)
+    result = await open_step(hass, config_entry, "settings")
+    assert suggested(result)[CONF_SCAN_INTERVAL] == 900
+    assert suggested(result)[CONF_INACTIVE_AFTER] == 1800
+
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {CONF_SCAN_INTERVAL: 900, CONF_INACTIVE_AFTER: 1800}
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert config_entry.options[CONF_SCAN_INTERVAL] == 900
+    assert config_entry.options[CONF_INACTIVE_AFTER] == 1800
+
+
+async def test_settings_save_seconds(
+    hass: HomeAssistant, fake_nmap: FakeNmap, config_entry: MockConfigEntry
+) -> None:
+    """Seconds entered in Settings are stored as they are."""
+    await setup_entry(hass, config_entry)
+    result = await open_step(hass, config_entry, "settings")
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {CONF_SCAN_INTERVAL: 300, CONF_INACTIVE_AFTER: 900}
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert config_entry.options[CONF_SCAN_INTERVAL] == 300
+    assert config_entry.options[CONF_INACTIVE_AFTER] == 900
+    assert config_entry.runtime_data.update_interval.total_seconds() == 300
+
+
+async def test_settings_keep_odd_seconds(
+    hass: HomeAssistant, fake_nmap: FakeNmap, config_entry: MockConfigEntry
+) -> None:
+    """An interval that isn't whole minutes is shown and saved unchanged."""
+    config_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(
+        config_entry, options={**config_entry.options, CONF_SCAN_INTERVAL: 90}
+    )
+    await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    result = await open_step(hass, config_entry, "settings")
+    assert suggested(result)[CONF_SCAN_INTERVAL] == 90
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {CONF_SCAN_INTERVAL: 90, CONF_INACTIVE_AFTER: 1800}
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert config_entry.options[CONF_SCAN_INTERVAL] == 90
+
+
+async def test_settings_inactive_after_minimum(
+    hass: HomeAssistant, fake_nmap: FakeNmap, config_entry: MockConfigEntry
+) -> None:
+    """Mark inactive after can't be under 300 seconds."""
+    await setup_entry(hass, config_entry)
+    result = await open_step(hass, config_entry, "settings")
+    with pytest.raises(InvalidData):
+        await hass.config_entries.options.async_configure(
+            result["flow_id"], {CONF_SCAN_INTERVAL: 900, CONF_INACTIVE_AFTER: 299}
+        )
+
+
+async def test_settings_suggest_grace_for_long_interval(
+    hass: HomeAssistant, fake_nmap: FakeNmap, config_entry: MockConfigEntry
+) -> None:
+    """Without a chosen grace, Settings suggests twice a long scan interval."""
+    config_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(
+        config_entry, options={**config_entry.options, CONF_SCAN_INTERVAL: 3600}
+    )
+    await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    result = await open_step(hass, config_entry, "settings")
+    assert suggested(result)[CONF_INACTIVE_AFTER] == 7200

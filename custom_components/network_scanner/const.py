@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Final
+from collections.abc import Mapping
+from typing import Any, Final
 
 DOMAIN: Final = "network_scanner"
 
@@ -20,6 +21,29 @@ DEFAULT_IP_RANGE: Final = "192.168.1.0/24"
 DEFAULT_SCAN_INTERVAL: Final = 900  # seconds (15 minutes)
 MIN_SCAN_INTERVAL: Final = 60
 MAX_SCAN_INTERVAL: Final = 86400
+
+# How long a device can go unseen before it counts as inactive (seconds).
+CONF_INACTIVE_AFTER: Final = "inactive_after"
+DEFAULT_INACTIVE_AFTER: Final = 1800
+MIN_INACTIVE_AFTER: Final = 300
+MAX_INACTIVE_AFTER: Final = 86400
+
+
+def inactive_after_seconds(options: Mapping[str, Any]) -> int:
+    """Return the grace period in seconds, as chosen or by default.
+
+    Without a chosen value it's 30 minutes, but at least two scan intervals,
+    so a device that misses one scan stays active however long the interval.
+    """
+    if CONF_INACTIVE_AFTER in options:
+        return int(options[CONF_INACTIVE_AFTER])
+    scan_interval = int(options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL))
+    return min(max(DEFAULT_INACTIVE_AFTER, 2 * scan_interval), MAX_INACTIVE_AFTER)
+
+
+# The ``status`` of a device in the device lists.
+STATUS_ACTIVE: Final = "active"
+STATUS_INACTIVE: Final = "inactive"
 
 DEFAULT_OPTIONS: Final = {
     CONF_DEVICES: "",
