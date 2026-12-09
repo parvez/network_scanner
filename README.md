@@ -9,7 +9,7 @@ Network Scanner finds the devices on your local network with an nmap ping scan. 
 - Scans one or more IPv4 ranges, in the background, as soon as Home Assistant starts, then on a schedule (every 15 minutes by default).
 - A **Scan now** button for an immediate scan.
 - A device list that names devices by MAC address.
-- **New in 2.1 (beta):** an alert on your phone the first time an unknown device joins, which you can answer with a name. See [New device alerts](#new-device-alerts-beta).
+- **New in 2.1:** an alert on your phone the first time an unknown device joins, which you can answer with a name. See [New device alerts](#new-device-alerts).
 - Everything is set up and changed in the UI, with no restarts.
 - A repair notice when nmap can't see MAC addresses, instead of silently showing 0 devices.
 - Diagnostics download for bug reports, with names and MAC addresses removed.
@@ -58,9 +58,11 @@ Devices that aren't in the list show as `Unknown Device`.
 
 ### Changing settings
 
-On the integration's entry under **Settings > Devices & services > Network Scanner**, **Configure** opens a menu:
+> **Where are the settings?** On the integration's page, not on the Network Scanner device page. Go to **Settings > Devices & services > Network Scanner** and choose **Configure** on the entry. From the device page, select **Network Scanner** in the **Service info** card to get to the integration's page.
 
-- **Settings** changes the known devices, the scan interval (60 seconds to 1 day), extra nmap arguments, and which phones get [new device alerts](#new-device-alerts-beta). Saving applies the change and starts a new scan.
+**Configure** opens a menu:
+
+- **Settings** changes the known devices, the scan interval (60 seconds to 1 day), extra nmap arguments, and which phones get [new device alerts](#new-device-alerts). Saving applies the change and starts a new scan.
 - **Name a new device** lists the unknown devices Network Scanner has seen, so you can name one without typing its MAC address.
 - **Reconfigure** (in the ⋮ menu) changes the IP range.
 
@@ -78,16 +80,17 @@ Only devices whose MAC address nmap can see are counted; that usually excludes t
 
 The `devices` attribute isn't saved to the history database, because on larger networks it exceeds the 16 KB Home Assistant stores per state. Dashboards and templates still see it.
 
-## New device alerts (beta)
-
-> These features are in **2.1.0 beta**. In HACS, open **Network Scanner**, choose **Redownload** from the ⋮ menu, turn on **Show beta versions** and pick the latest `v2.1.0-beta` release.
+## New device alerts
 
 Network Scanner remembers every device it has seen, across restarts. The first time a device that isn't in **Known devices** joins your network, it can tell you.
+
+Updating from 2.0 needs no changes. Alerts stay off until you pick a phone.
 
 ### Phone alerts
 
 1. Install the Home Assistant app on your phone and sign in.
-2. Go to **Configure > Settings** and pick your phones under **Send new-device alerts to**.
+2. Go to **Settings > Devices & services > Network Scanner**, choose **Configure** on the entry, then **Settings** (see [Where are the settings?](#changing-settings)).
+3. Pick your phones under **Send new-device alerts to** and submit.
 
 Each phone then gets an alert like this the first time an unknown device appears:
 
@@ -95,13 +98,13 @@ Each phone then gets an alert like this the first time an unknown device appears
 > Espressif Inc. · 192.168.1.47
 > 24:0A:C4:12:34:56
 
-Tap **Name it** (on iPhone, long-press the alert first), type a name and send it. The device is added to **Known devices** and shows with its name straight away. Naming a device, however you do it, clears its alert from every phone. Tapping the alert itself opens Network Scanner in Home Assistant.
+Tap **Name it** (on iPhone, long-press the alert first), type a name and send it. The device is added to **Known devices** and shows with its name straight away. Naming a device from the alert, from **Name a new device** or with the `network_scanner.name_device` action clears its alert from every phone; editing **Known devices** by hand doesn't. Tapping the alert itself opens Network Scanner in Home Assistant.
 
-Devices that are already on your network when you update are remembered without alerts. Any that are unknown are listed under **Name a new device**.
+The first scan after you install or update is remembered without alerts. Any unknown devices it finds are listed under **Name a new device**. A device that's away during that scan, such as a phone that's out or a laptop that's off, alerts once when it comes back.
 
 ### Naming devices in Home Assistant
 
-**Configure > Name a new device** lists the unknown devices Network Scanner has seen, most recent first, with their vendor, IP address, MAC address and when they were last seen. Pick one and type a name.
+**Configure > Name a new device**, on the integration's entry, lists the unknown devices Network Scanner has seen, most recent first, with their vendor, IP address, MAC address and when they were last seen. Pick one and type a name.
 
 ### The `network_scanner.name_device` action
 
@@ -150,6 +153,7 @@ actions:
 - Phones set to use a rotating private Wi-Fi address appear as a new device each time their address changes.
 - An alert can arrive up to one scan interval after the device joins.
 - If two entries scan overlapping ranges, both alert for the same device.
+- Changing the IP range with **Reconfigure** alerts for every unknown device in the newly added addresses.
 - Only phones with the Home Assistant app can be picked for alerts. For other services, use the event.
 
 ## Displaying devices
@@ -226,7 +230,9 @@ What carries over:
 - **Two Network Scanner entries after upgrading**: one was added again by following the YAML notice. Keep the entry named **Network Scanner** (it has your device names and the original `sensor.network_scanner`) and delete the one named after an IP range, from its ⋮ menu.
 - **0 devices and a "can't see MAC addresses" repair**: nmap isn't running as root, or the range isn't on Home Assistant's local network. See [Requirements](#requirements).
 - **The integration fails to set up with "nmap isn't installed"**: install nmap on the Home Assistant host.
-- **Scans take a long time**: scan a smaller range, or add `-T4 --host-timeout 5s` under **Configure > Extra nmap arguments**.
+- **Can't find the settings**: they're on the integration's page, not the device page. See [Where are the settings?](#changing-settings)
+- **No alert for a new device**: check that your phone is picked under **Configure > Settings > Send new-device alerts to**, and that notifications are allowed for the Home Assistant app. Each device alerts only the first time it's seen, never for devices found by the first scan after installing or updating, and never for devices already in **Known devices**. Alerts arrive after the next scan, so press **Scan now** to check straight away.
+- **Scans take a long time**: scan a smaller range, or add `-T4 --host-timeout 5s` under **Configure > Settings > Extra nmap arguments**.
 - For anything else, download diagnostics from the integration's entry and attach them to an [issue](https://github.com/parvez/network_scanner/issues).
 
 ## Development
