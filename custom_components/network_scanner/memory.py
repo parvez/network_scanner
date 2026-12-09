@@ -56,6 +56,7 @@ class DeviceMemory:
         self._store = _store(hass, entry_id)
         self._devices: dict[str, _StoredDevice] = {}
         self._seeded = False
+        self._closed = False
 
     async def async_load(self) -> None:
         """Load the stored devices."""
@@ -67,9 +68,10 @@ class DeviceMemory:
     def record(self, devices: list[dict[str, Any]], now: datetime) -> list[str]:
         """Remember the devices a scan found; return the MACs never seen before.
 
-        Returns nothing until the memory is seeded by a scan with devices.
+        Returns nothing until the memory is seeded by a scan with devices, and
+        nothing once the memory is closed.
         """
-        if not devices:
+        if not devices or self._closed:
             return []
         seen_at = now.isoformat()
         new: list[str] = []
@@ -120,8 +122,18 @@ class DeviceMemory:
 
     async def async_save(self) -> None:
         """Write the memory now, replacing any pending delayed write."""
-        if self._seeded:
+        if self._seeded and not self._closed:
             await self._store.async_save(self._data())
+
+    def close(self) -> None:
+        """Stop recording, once the entry is unloaded.
+
+        A scan that was already running (Scan now) can finish after its entry
+        unloads. Its results must not reach the memory: the reloaded entry
+        has its own, and a late delayed write would overwrite that, or bring
+        back the file of a deleted entry.
+        """
+        self._closed = True
 
     def _data(self) -> _StoredData:
         return {"devices": dict(self._devices)}

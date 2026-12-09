@@ -105,6 +105,8 @@ class NetworkScannerCoordinator(DataUpdateCoordinator[ScanResult]):
         for device in devices:
             if device["mac"] not in new:
                 continue
+            # A device can answer on several addresses: report it only once.
+            new.discard(device["mac"])
             self.hass.bus.async_fire(
                 EVENT_NEW_DEVICE,
                 {
