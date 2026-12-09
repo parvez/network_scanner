@@ -9,6 +9,7 @@ Network Scanner finds the devices on your local network with an nmap ping scan. 
 - Scans one or more IPv4 ranges, in the background, as soon as Home Assistant starts, then on a schedule (every 15 minutes by default).
 - A **Scan now** button for an immediate scan.
 - A device list that names devices by MAC address.
+- **New in 3.1:** how long each active device has been online (`online_since`).
 - **New in 3.0:** separate lists of active and inactive devices, with when each was last seen. See [Active and inactive devices](#active-and-inactive-devices).
 - **New in 2.1:** an alert on your phone the first time an unknown device joins, which you can answer with a name. See [New device alerts](#new-device-alerts).
 - Everything is set up and changed in the UI, with no restarts.
@@ -95,6 +96,7 @@ Every device in both lists has:
 
 - `status`: `active` or `inactive`.
 - `last_seen`: when a scan last found it, as an ISO 8601 time to the second. For devices the latest scan found, it's exactly the state of `sensor.network_scanner_last_scan`, so a template can tell them apart from devices kept active by the grace period. In the inactive list, the IP address, vendor and hostname are the last ones seen. A named device that has never been seen has `last_seen: null` and empty address fields.
+- `online_since`: for active devices, when the device last came online, to the second. Skipping scans within the grace period doesn't restart it; being away longer than **Mark inactive after** does. It survives restarts, and is `null` for inactive devices. After updating to 3.1, it starts from the first scan after the update.
 
 Naming a device from a phone alert or with the `network_scanner.name_device` action moves it between the lists straight away. Naming it under **Configure** (**Name a new device** or **Settings**) takes effect once the scan that saving starts has finished. If a scan fails, both sensors are unavailable until the next successful scan.
 
@@ -274,7 +276,7 @@ Wide tables get cramped on a phone. These versions stack the details inside each
 Device               IP             Details
 Brother Printer      192.168.1.10   Brother
 BC:14:14:F1:81:1B                   printer.lan
-                                    12 min ago
+                                    Online · 3 h
 ```
 
 Active devices:
@@ -303,7 +305,7 @@ columns:
       x.vendor
       + (x.hostname ? '<br><small>' + x.hostname.replace(/</g, '&lt;') + '</small>' : '')
       + '<br><small>'
-      + (m => m < 1 ? 'now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago')(Math.round((Date.now() - new Date(x.last_seen)) / 60000))
+      + (x.online_since ? 'Online · ' + (m => m < 1 ? 'just now' : m < 60 ? m + ' min' : m < 1440 ? Math.round(m / 60) + ' h' : Math.round(m / 1440) + ' d')(Math.round((Date.now() - new Date(x.online_since)) / 60000)) : 'Online')
       + '</small>'
 ```
 
@@ -334,7 +336,7 @@ columns:
 - **Sorting:** the hidden `ip` column pads each part of the address with zeros, so `192.168.1.9` sorts before `192.168.1.10`.
 - **Inactive order:** the inactive table has no `sort_by`, so it keeps the sensor's order, most recently seen first.
 - **Hostnames:** `.replace(/</g, '&lt;')` keeps an unusual hostname reported by a device from breaking the layout.
-- **"Ago" times:** they refresh when the sensors update, which is at each scan.
+- **Times** ("Online · 3 h", "2 h ago"): they refresh when the sensors update, which is at each scan.
 - **Inactive IP column:** it shows the last address seen, or "—" for a device that has never been seen.
 
 ## Upgrading to 3.0
