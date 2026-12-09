@@ -51,6 +51,7 @@ from .const import (
     MAX_SCAN_INTERVAL,
     MIN_INACTIVE_AFTER,
     MIN_SCAN_INTERVAL,
+    inactive_after_seconds,
 )
 from .coordinator import NetworkScannerConfigEntry
 from .memory import RememberedDevice
@@ -81,10 +82,6 @@ _DEVICES_FIELD = {
 USER_SCHEMA = vol.Schema({**_IP_RANGE_FIELD, **_DEVICES_FIELD})
 RECONFIGURE_SCHEMA = vol.Schema(_IP_RANGE_FIELD)
 # Both intervals are stored in seconds and shown in whole minutes.
-_MINUTE_OPTIONS = {
-    CONF_SCAN_INTERVAL: DEFAULT_SCAN_INTERVAL,
-    CONF_INACTIVE_AFTER: DEFAULT_INACTIVE_AFTER,
-}
 
 
 def _minutes_selector(min_seconds: int, max_seconds: int) -> NumberSelector:
@@ -126,10 +123,10 @@ def _options_in_minutes(options: Mapping[str, Any]) -> dict[str, Any]:
     """Return the options with both intervals in whole minutes, for the form."""
     return {
         **options,
-        **{
-            key: round(options.get(key, default) / 60)
-            for key, default in _MINUTE_OPTIONS.items()
-        },
+        CONF_SCAN_INTERVAL: round(
+            options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL) / 60
+        ),
+        CONF_INACTIVE_AFTER: round(inactive_after_seconds(options) / 60),
     }
 
 

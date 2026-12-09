@@ -16,9 +16,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from homeassistant.util import dt as dt_util
 
 from .const import (
-    CONF_INACTIVE_AFTER,
     CONF_SCAN_INTERVAL,
-    DEFAULT_INACTIVE_AFTER,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
     EVENT_NEW_DEVICE,
@@ -27,6 +25,7 @@ from .const import (
     STATUS_INACTIVE,
     UNKNOWN_DEVICE,
     UNKNOWN_VENDOR,
+    inactive_after_seconds,
 )
 from .memory import DeviceMemory, RememberedDevice
 from .scanner import KnownDevice, NmapScanner, ScannedHost
@@ -83,9 +82,7 @@ class NetworkScannerCoordinator(DataUpdateCoordinator[ScanResult]):
         self.scanner = scanner
         self.known_devices = known_devices
         self.memory = memory
-        self.inactive_after = timedelta(
-            seconds=entry.options.get(CONF_INACTIVE_AFTER, DEFAULT_INACTIVE_AFTER)
-        )
+        self.inactive_after = timedelta(seconds=inactive_after_seconds(entry.options))
         # The latest scan's devices, to rebuild the lists when names change.
         self._scanned: list[dict[str, Any]] = []
 
