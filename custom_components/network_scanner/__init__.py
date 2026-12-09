@@ -119,7 +119,9 @@ async def async_unload_entry(
         return False
     # Write the memory now: a reload would otherwise load it from disk before
     # the delayed save, and report recently seen devices as new again.
-    await entry.runtime_data.memory.async_save()
+    memory = entry.runtime_data.memory
+    await memory.async_save()
+    memory.close()
     return True
 
 

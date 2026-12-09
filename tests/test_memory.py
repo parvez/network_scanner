@@ -142,3 +142,18 @@ async def test_empty_stored_memory_is_unseeded(
     memory = await loaded_memory(hass)
     assert memory.record([dev(A)], NOW) == []
     assert memory.record([dev(A), dev(B)], NOW) == [B]
+
+
+async def test_closed_memory_records_nothing(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    """After closing, scans that finish late are ignored and nothing is written."""
+    memory = await loaded_memory(hass)
+    memory.record([dev(A)], NOW)
+    await memory.async_save()
+    memory.close()
+
+    assert memory.record([dev(A), dev(B)], NOW) == []
+    assert B not in memory
+    await memory.async_save()
+    assert B not in hass_storage[STORAGE_KEY]["data"]["devices"]
