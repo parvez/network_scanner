@@ -16,15 +16,19 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from homeassistant.util import dt as dt_util
 
 from .const import (
+    CONF_INACTIVE_AFTER,
     CONF_SCAN_INTERVAL,
+    DEFAULT_INACTIVE_AFTER,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
     EVENT_NEW_DEVICE,
     ISSUE_MISSING_MAC,
+    STATUS_ACTIVE,
+    STATUS_INACTIVE,
     UNKNOWN_DEVICE,
     UNKNOWN_VENDOR,
 )
-from .memory import DeviceMemory
+from .memory import DeviceMemory, RememberedDevice
 from .scanner import KnownDevice, NmapScanner, ScannedHost
 
 _LOGGER = logging.getLogger(__name__)
@@ -36,9 +40,12 @@ type NetworkScannerConfigEntry = ConfigEntry[NetworkScannerCoordinator]
 class ScanResult:
     """Result of one scan."""
 
+    # Devices on the network now: found by this scan, or seen recently enough.
     devices: list[dict[str, Any]]
     hosts_without_mac: int
     finished: datetime
+    # Named devices that aren't active.
+    inactive: list[dict[str, Any]]
 
 
 def missing_mac_issue_id(entry_id: str) -> str:
@@ -76,6 +83,11 @@ class NetworkScannerCoordinator(DataUpdateCoordinator[ScanResult]):
         self.scanner = scanner
         self.known_devices = known_devices
         self.memory = memory
+        self.inactive_after = timedelta(
+            seconds=entry.options.get(CONF_INACTIVE_AFTER, DEFAULT_INACTIVE_AFTER)
+        )
+        # The latest scan's devices, to rebuild the lists when names change.
+        self._scanned: list[dict[str, Any]] = []
 
     async def _async_update_data(self) -> ScanResult:
         """Run a scan in the executor and match the results to known devices."""
@@ -93,9 +105,79 @@ class NetworkScannerCoordinator(DataUpdateCoordinator[ScanResult]):
         self._update_missing_mac_issue(hosts_found=len(hosts), with_mac=len(devices))
         finished = dt_util.utcnow()
         self._report_new_devices(devices, self.memory.record(devices, finished))
+        self._scanned = devices
+        active, inactive = self._build_lists(devices, finished)
         return ScanResult(
-            devices=devices, hosts_without_mac=without_mac, finished=finished
+            devices=active,
+            hosts_without_mac=without_mac,
+            finished=finished,
+            inactive=inactive,
         )
+
+    def _build_lists(
+        self, scanned: list[dict[str, Any]], now: datetime
+    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        """Return the active and inactive device lists as of the scan at ``now``.
+
+        Active: found by the scan, or last seen within the grace period, so a
+        phone that skips a scan doesn't flicker. Inactive: named devices that
+        aren't active, most recently seen first, then those never seen.
+        """
+        active = [
+            {**device, "status": STATUS_ACTIVE, "last_seen": now.isoformat()}
+            for device in scanned
+        ]
+        active_macs = {device["mac"] for device in scanned}
+        for remembered in self.memory.seen_since(now - self.inactive_after):
+            if remembered.mac not in active_macs:
+                active_macs.add(remembered.mac)
+                active.append(self._remembered_device(remembered, STATUS_ACTIVE))
+
+        seen: list[RememberedDevice] = []
+        never_seen: list[dict[str, Any]] = []
+        for mac, known in self.known_devices.items():
+            if mac in active_macs:
+                continue
+            if (remembered := self.memory.get(mac)) is not None:
+                seen.append(remembered)
+                continue
+            never_seen.append(
+                {
+                    "ip": "",
+                    "mac": mac,
+                    "name": known.name,
+                    "type": known.type,
+                    "vendor": "",
+                    "hostname": "",
+                    "status": STATUS_INACTIVE,
+                    "last_seen": None,
+                }
+            )
+        seen.sort(key=lambda device: device.last_seen, reverse=True)
+        inactive = [self._remembered_device(device, STATUS_INACTIVE) for device in seen]
+        return active, inactive + never_seen
+
+    def _remembered_device(
+        self, remembered: RememberedDevice, status: str
+    ) -> dict[str, Any]:
+        """Describe a device from memory, with its current name."""
+        name, device_type = self._name_and_type(remembered.mac)
+        return {
+            "ip": remembered.ip,
+            "mac": remembered.mac,
+            "name": name,
+            "type": device_type,
+            "vendor": remembered.vendor,
+            "hostname": remembered.hostname,
+            "status": status,
+            "last_seen": remembered.last_seen.isoformat(),
+        }
+
+    def _name_and_type(self, mac: str) -> tuple[str, str]:
+        """Return a device's name and type from Known devices."""
+        if (known := self.known_devices.get(mac)) is None:
+            return UNKNOWN_DEVICE, UNKNOWN_DEVICE
+        return known.name, known.type
 
     def _report_new_devices(
         self, devices: list[dict[str, Any]], new_macs: list[str]
@@ -125,17 +207,13 @@ class NetworkScannerCoordinator(DataUpdateCoordinator[ScanResult]):
         self.known_devices = known_devices
         if self.data is None:
             return
-        devices = []
-        for device in self.data.devices:
-            known = known_devices.get(device["mac"])
-            devices.append(
-                {
-                    **device,
-                    "name": known.name if known else UNKNOWN_DEVICE,
-                    "type": known.type if known else UNKNOWN_DEVICE,
-                }
-            )
-        self.data = replace(self.data, devices=devices)
+        renamed = []
+        for device in self._scanned:
+            name, device_type = self._name_and_type(device["mac"])
+            renamed.append({**device, "name": name, "type": device_type})
+        self._scanned = renamed
+        active, inactive = self._build_lists(self._scanned, self.data.finished)
+        self.data = replace(self.data, devices=active, inactive=inactive)
         self.async_update_listeners()
 
     def _describe(self, host: ScannedHost, mac: str) -> dict[str, Any]:
@@ -143,12 +221,12 @@ class NetworkScannerCoordinator(DataUpdateCoordinator[ScanResult]):
 
         Keys and defaults match version 1, so existing dashboard cards keep working.
         """
-        known = self.known_devices.get(mac)
+        name, device_type = self._name_and_type(mac)
         return {
             "ip": host.ip,
             "mac": mac,
-            "name": known.name if known else UNKNOWN_DEVICE,
-            "type": known.type if known else UNKNOWN_DEVICE,
+            "name": name,
+            "type": device_type,
             "vendor": host.vendor or UNKNOWN_VENDOR,
             "hostname": host.hostname or "",
         }
