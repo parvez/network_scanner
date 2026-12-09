@@ -9,6 +9,7 @@ Network Scanner finds the devices on your local network with an nmap ping scan. 
 - Scans one or more IPv4 ranges, in the background, as soon as Home Assistant starts, then on a schedule (every 15 minutes by default).
 - A **Scan now** button for an immediate scan.
 - A device list that names devices by MAC address.
+- **New in 3.0:** separate lists of active and inactive devices, with when each was last seen. See [Active and inactive devices](#active-and-inactive-devices).
 - **New in 2.1:** an alert on your phone the first time an unknown device joins, which you can answer with a name. See [New device alerts](#new-device-alerts).
 - Everything is set up and changed in the UI, with no restarts.
 - A repair notice when nmap can't see MAC addresses, instead of silently showing 0 devices.
@@ -62,7 +63,9 @@ Devices that aren't in the list show as `Unknown Device`.
 
 **Configure** opens a menu:
 
-- **Settings** changes the known devices, the scan interval (60 seconds to 1 day), extra nmap arguments, and which phones get [new device alerts](#new-device-alerts). Saving applies the change and starts a new scan.
+- **Settings** changes the known devices, the scan interval, **Mark inactive after**, extra nmap arguments, and which phones get [new device alerts](#new-device-alerts). Saving applies the change and starts a new scan.
+  - **Scan interval**: minutes between scans, from 1 minute to 1 day (default 15).
+  - **Mark inactive after**: how many minutes a device can go unseen before it counts as [inactive](#active-and-inactive-devices), from 5 minutes to 1 day (default 30).
 - **Name a new device** lists the unknown devices Network Scanner has seen, so you can name one without typing its MAC address.
 - **Reconfigure** (in the ⋮ menu) changes the IP range.
 
@@ -72,13 +75,28 @@ Extra nmap arguments are added after `-sn` (ping scan), for example `-T4 --host-
 
 | Entity | Description |
 |---|---|
-| `sensor.network_scanner_devices` | Number of devices found in the last scan. The `devices` attribute lists each device's `ip`, `mac`, `name`, `type`, `vendor` and `hostname`. |
+| `sensor.network_scanner_devices` | Number of [active devices](#active-and-inactive-devices). The `devices` attribute lists each one's `ip`, `mac`, `name`, `type`, `vendor`, `hostname`, `status` and `last_seen`. |
+| `sensor.network_scanner_inactive_devices` | Number of named devices that are [inactive](#active-and-inactive-devices). Its `devices` attribute lists them with the same keys, most recently seen first. |
 | `sensor.network_scanner_last_scan` | When the last successful scan finished (diagnostic). |
 | `button.network_scanner_scan_now` | Starts a scan immediately. Use the `button.press` action to scan from an automation. |
 
 Only devices whose MAC address nmap can see are counted; that usually excludes the machine Home Assistant runs on.
 
-The `devices` attribute isn't saved to the history database, because on larger networks it exceeds the 16 KB Home Assistant stores per state. Dashboards and templates still see it.
+The `devices` attributes aren't saved to the history database, because on larger networks they exceed the 16 KB Home Assistant stores per state. Dashboards and templates still see them.
+
+## Active and inactive devices
+
+Network Scanner remembers when it last saw each device, and splits devices into two lists:
+
+- **Active** (`sensor.network_scanner_devices`): devices found by the latest scan, plus devices seen within the last **Mark inactive after** minutes (30 by default). That grace period keeps a phone whose Wi-Fi is asleep from dropping out every time it skips a scan.
+- **Inactive** (`sensor.network_scanner_inactive_devices`): devices in **Known devices** that aren't active. Unknown devices never appear here; they just leave the active list, so visitors' phones don't pile up.
+
+Every device in both lists has:
+
+- `status`: `active` or `inactive`.
+- `last_seen`: when a scan last found it, as an ISO 8601 time. In the inactive list, the IP address, vendor and hostname are the last ones seen. A named device that has never been seen has `last_seen: null` and empty address fields.
+
+Naming a device moves it between the lists straight away, without a new scan. If a scan fails, both sensors are unavailable until the next successful scan.
 
 ## New device alerts
 
@@ -175,6 +193,23 @@ content: >
   {% endfor %}
 ```
 
+To add when each device was last seen, add a `Last seen` column with `{{ relative_time(as_datetime(device.last_seen)) }} ago`.
+
+For the inactive devices:
+
+```yaml
+type: markdown
+content: >
+  ## Inactive devices
+
+  | Name | Last IP | MAC Address | Last seen |
+  |------|---------|-------------|-----------|
+
+  {% for device in state_attr('sensor.network_scanner_inactive_devices', 'devices') %}
+  | {{ device.name }} | {{ device.ip }} | {{ device.mac }} | {{ relative_time(as_datetime(device.last_seen)) ~ ' ago' if device.last_seen else 'never' }} |
+  {% endfor %}
+```
+
 ![Network Scanner Device List](https://github.com/parvez/network_scanner/assets/126749/64309b93-a8cd-43b6-93ab-58d55a4aac32)
 
 ### Flex Table card
@@ -206,9 +241,43 @@ columns:
   - name: Vendor
     data: devices
     modify: x.vendor
+  - name: Last seen
+    data: devices
+    modify: new Date(x.last_seen).toLocaleString()
 ```
 
 ![Network Scanner Device List](https://github.com/parvez/network_scanner/assets/126749/b55f58ee-2f89-415f-b09b-fc457e52a074)
+
+And a second table for the inactive devices:
+
+```yaml
+type: custom:flex-table-card
+title: Inactive devices
+entities:
+  include: sensor.network_scanner_inactive_devices
+columns:
+  - name: Name
+    data: devices
+    modify: x.name
+  - name: Last IP
+    data: devices
+    modify: x.ip
+  - name: MAC Address
+    data: devices
+    modify: x.mac
+  - name: Last seen
+    data: devices
+    modify: "x.last_seen ? new Date(x.last_seen).toLocaleString() : 'never'"
+```
+
+## Upgrading to 3.0
+
+No changes are needed. What's different:
+
+- **The Devices count now means active devices**, including devices seen within the last **Mark inactive after** minutes. It no longer dips when a phone skips a scan.
+- **Device list items gain `status` and `last_seen`.** Every existing key is unchanged, so dashboard cards keep working.
+- **A new `sensor.network_scanner_inactive_devices`** lists named devices that are away.
+- **The scan interval is entered in minutes.** It's stored as before. A value that isn't a whole number of minutes, such as 90 seconds, is shown rounded (2 minutes) and saved that way the next time you save Settings.
 
 ## Upgrading to 2.0
 
@@ -232,6 +301,7 @@ What carries over:
 - **The integration fails to set up with "nmap isn't installed"**: install nmap on the Home Assistant host.
 - **Can't find the settings**: they're on the integration's page, not the device page. See [Where are the settings?](#changing-settings)
 - **No alert for a new device**: check that your phone is picked under **Configure > Settings > Send new-device alerts to**, and that notifications are allowed for the Home Assistant app. Each device alerts only the first time it's seen, never for devices found by the first scan after installing or updating, and never for devices already in **Known devices**. Alerts arrive after the next scan, so press **Scan now** to check straight away.
+- **A device shows inactive while it's on**: it isn't answering scans, which phones with their Wi-Fi asleep often do. Raise **Configure > Settings > Mark inactive after**.
 - **Scans take a long time**: scan a smaller range, or add `-T4 --host-timeout 5s` under **Configure > Settings > Extra nmap arguments**.
 - For anything else, download diagnostics from the integration's entry and attach them to an [issue](https://github.com/parvez/network_scanner/issues).
 
