@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from functools import partial
 import ipaddress
 import logging
@@ -38,15 +38,20 @@ from .alerts import async_clear_alerts
 from .const import (
     CONF_DEVICES,
     CONF_EXTRA_ARGUMENTS,
+    CONF_INACTIVE_AFTER,
     CONF_IP_RANGE,
     CONF_NOTIFY_DEVICES,
     CONF_SCAN_INTERVAL,
+    DEFAULT_INACTIVE_AFTER,
     DEFAULT_IP_RANGE,
     DEFAULT_OPTIONS,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
+    MAX_INACTIVE_AFTER,
     MAX_SCAN_INTERVAL,
+    MIN_INACTIVE_AFTER,
     MIN_SCAN_INTERVAL,
+    inactive_after_seconds,
 )
 from .coordinator import NetworkScannerConfigEntry
 from .memory import RememberedDevice
@@ -76,18 +81,29 @@ _DEVICES_FIELD = {
 
 USER_SCHEMA = vol.Schema({**_IP_RANGE_FIELD, **_DEVICES_FIELD})
 RECONFIGURE_SCHEMA = vol.Schema(_IP_RANGE_FIELD)
+
+
+def _seconds_selector(min_seconds: int, max_seconds: int) -> NumberSelector:
+    return NumberSelector(
+        NumberSelectorConfig(
+            min=min_seconds,
+            max=max_seconds,
+            step=1,
+            unit_of_measurement="s",
+            mode=NumberSelectorMode.BOX,
+        )
+    )
+
+
 OPTIONS_SCHEMA = vol.Schema(
     {
         **_DEVICES_FIELD,
-        vol.Required(CONF_SCAN_INTERVAL, default=DEFAULT_SCAN_INTERVAL): NumberSelector(
-            NumberSelectorConfig(
-                min=MIN_SCAN_INTERVAL,
-                max=MAX_SCAN_INTERVAL,
-                step=1,
-                unit_of_measurement="s",
-                mode=NumberSelectorMode.BOX,
-            )
-        ),
+        vol.Required(
+            CONF_SCAN_INTERVAL, default=DEFAULT_SCAN_INTERVAL
+        ): _seconds_selector(MIN_SCAN_INTERVAL, MAX_SCAN_INTERVAL),
+        vol.Required(
+            CONF_INACTIVE_AFTER, default=DEFAULT_INACTIVE_AFTER
+        ): _seconds_selector(MIN_INACTIVE_AFTER, MAX_INACTIVE_AFTER),
         vol.Optional(CONF_EXTRA_ARGUMENTS): TextSelector(),
         vol.Optional(CONF_NOTIFY_DEVICES): DeviceSelector(
             DeviceSelectorConfig(
@@ -100,6 +116,11 @@ OPTIONS_SCHEMA = vol.Schema(
 
 _DEVICE = "device"
 _NAME = "name"
+
+
+def _settings_values(options: Mapping[str, Any]) -> dict[str, Any]:
+    """Return the options as Settings shows them, with the grace period filled in."""
+    return {**options, CONF_INACTIVE_AFTER: inactive_after_seconds(options)}
 
 
 def device_label(device: RememberedDevice) -> str:
@@ -339,6 +360,7 @@ class NetworkScannerOptionsFlow(OptionsFlowWithReload):
                     data={
                         CONF_DEVICES: devices,
                         CONF_SCAN_INTERVAL: int(user_input[CONF_SCAN_INTERVAL]),
+                        CONF_INACTIVE_AFTER: int(user_input[CONF_INACTIVE_AFTER]),
                         CONF_EXTRA_ARGUMENTS: extra_arguments,
                         CONF_NOTIFY_DEVICES: user_input.get(CONF_NOTIFY_DEVICES, []),
                     }
@@ -349,7 +371,8 @@ class NetworkScannerOptionsFlow(OptionsFlowWithReload):
         return self.async_show_form(
             step_id="settings",
             data_schema=self.add_suggested_values_to_schema(
-                OPTIONS_SCHEMA, user_input or self.config_entry.options
+                OPTIONS_SCHEMA,
+                user_input or _settings_values(self.config_entry.options),
             ),
             errors=errors,
             description_placeholders=placeholders,

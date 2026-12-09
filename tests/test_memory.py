@@ -157,3 +157,45 @@ async def test_closed_memory_records_nothing(
     assert B not in memory
     await memory.async_save()
     assert B not in hass_storage[STORAGE_KEY]["data"]["devices"]
+
+
+async def test_get(hass: HomeAssistant, hass_storage: dict[str, Any]) -> None:
+    """A remembered device can be looked up by MAC."""
+    memory = await loaded_memory(hass)
+    memory.record([dev(A, ip="192.168.1.9")], NOW)
+    assert memory.get(A) == RememberedDevice(
+        mac=A,
+        ip="192.168.1.9",
+        vendor="Unknown",
+        hostname="",
+        first_seen=NOW,
+        last_seen=NOW,
+    )
+    assert memory.get(B) is None
+
+
+async def test_seen_since(hass: HomeAssistant, hass_storage: dict[str, Any]) -> None:
+    """Devices seen at or after a time are listed, most recently seen first."""
+    memory = await loaded_memory(hass)
+    memory.record([dev(A)], NOW)
+    memory.record([dev(B)], NOW + timedelta(minutes=10))
+    memory.record([dev(C)], NOW + timedelta(minutes=20))
+    assert [
+        device.mac for device in memory.seen_since(NOW + timedelta(minutes=10))
+    ] == [
+        C,
+        B,
+    ]
+
+
+async def test_future_times_are_capped(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    """After the clock goes back, remembered times are no later than now."""
+    memory = await loaded_memory(hass)
+    ahead = NOW + timedelta(hours=1)
+    memory.record([dev(A)], ahead)
+    memory.record([dev(B)], NOW)
+    assert memory.get(A).last_seen == NOW
+    assert memory.get(A).first_seen == NOW
+    assert [d.mac for d in memory.seen_since(NOW - timedelta(minutes=30))] == [A, B]
