@@ -266,6 +266,77 @@ columns:
     modify: "x.last_seen ? new Date(x.last_seen).toLocaleString() : 'never'"
 ```
 
+#### Compact layout for phones
+
+Wide tables get cramped on a phone. These versions stack the details inside each cell, so each table needs only three columns:
+
+```plaintext
+Device               IP             Details
+Brother Printer      192.168.1.10   Brother
+BC:14:14:F1:81:1B                   printer.lan
+                                    12 min ago
+```
+
+Active devices:
+
+```yaml
+type: custom:flex-table-card
+title: Active devices
+entities:
+  include: sensor.network_scanner_devices
+sort_by: ip+
+columns:
+  - id: ip
+    data: devices
+    hidden: true
+    modify: x.ip.split('.').map(n => n.padStart(3, '0')).join('.')
+  - name: Device
+    data: devices
+    modify: >-
+      '<b>' + x.name + '</b><br><small>' + x.mac + '</small>'
+  - name: IP
+    data: devices
+    modify: x.ip
+  - name: Details
+    data: devices
+    modify: >-
+      x.vendor
+      + (x.hostname ? '<br><small>' + x.hostname.replace(/</g, '&lt;') + '</small>' : '')
+      + '<br><small>'
+      + (m => m < 1 ? 'now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago')(Math.round((Date.now() - new Date(x.last_seen)) / 60000))
+      + '</small>'
+```
+
+Inactive devices:
+
+```yaml
+type: custom:flex-table-card
+title: Inactive devices
+entities:
+  include: sensor.network_scanner_inactive_devices
+columns:
+  - name: Device
+    data: devices
+    modify: >-
+      '<b>' + x.name + '</b><br><small>' + x.mac + '</small>'
+  - name: IP
+    data: devices
+    modify: "x.ip || '—'"
+  - name: Last seen
+    data: devices
+    modify: >-
+      (x.vendor ? x.vendor + '<br>' : '')
+      + '<small>'
+      + (x.last_seen ? (m => m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago')(Math.round((Date.now() - new Date(x.last_seen)) / 60000)) : 'never')
+      + '</small>'
+```
+
+- **Sorting:** the hidden `ip` column pads each part of the address with zeros, so `192.168.1.9` sorts before `192.168.1.10`.
+- **Inactive order:** the inactive table has no `sort_by`, so it keeps the sensor's order, most recently seen first.
+- **Hostnames:** `.replace(/</g, '&lt;')` keeps an unusual hostname reported by a device from breaking the layout.
+- **"Ago" times:** they refresh when the sensors update, which is at each scan.
+- **Inactive IP column:** it shows the last address seen, or "—" for a device that has never been seen.
+
 ## Upgrading to 3.0
 
 Your settings and dashboard cards carry over. Check one thing in your automations:
