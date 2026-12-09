@@ -424,6 +424,7 @@ async def test_diagnostics(
     assert first["mac"] == first["name"] == first["hostname"] == "**REDACTED**"
     assert first["ip"] == "192.168.1.1"
     assert diagnostics["remembered_devices"] == 3
+    assert diagnostics["inactive_devices"] == 0
 
 
 async def test_new_device_event(

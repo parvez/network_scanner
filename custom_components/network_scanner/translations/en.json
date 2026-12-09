@@ -95,6 +95,9 @@
       "devices": {
         "name": "Devices"
       },
+      "inactive_devices": {
+        "name": "Inactive devices"
+      },
       "last_scan": {
         "name": "Last scan"
       }

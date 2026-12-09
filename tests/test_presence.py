@@ -26,9 +26,12 @@ def active(hass: HomeAssistant) -> list[dict[str, Any]]:
     return hass.states.get(DEVICES_SENSOR).attributes["devices"]
 
 
+INACTIVE_SENSOR = "sensor.network_scanner_inactive_devices"
+
+
 def inactive(entry: MockConfigEntry) -> list[dict[str, Any]]:
-    """Return the inactive device list."""
-    return entry.runtime_data.data.inactive
+    """Return the inactive device list, as the Inactive devices sensor shows it."""
+    return entry.runtime_data.hass.states.get(INACTIVE_SENSOR).attributes["devices"]
 
 
 async def setup_with_options(
@@ -177,3 +180,34 @@ async def test_naming_moves_device_without_rescan(
     )
     assert [d["mac"] for d in inactive(config_entry)] == [SPARE]
     assert len(fake_nmap.scans) == scans
+
+
+async def test_inactive_sensor(
+    hass: HomeAssistant,
+    fake_nmap: FakeNmap,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """The Inactive devices sensor counts and lists inactive named devices."""
+    await setup_entry(hass, config_entry)
+    assert hass.states.get(INACTIVE_SENSOR).state == "0"
+    del fake_nmap.hosts["192.168.1.10"]
+    freezer.tick(timedelta(minutes=31))
+    await rescan(hass, config_entry)
+
+    state = hass.states.get(INACTIVE_SENSOR)
+    assert state.state == "1"
+    assert state.attributes["unit_of_measurement"] == "Devices"
+    assert state.attributes["friendly_name"] == "Network Scanner Inactive devices"
+    assert [d["mac"] for d in state.attributes["devices"]] == [PRINTER]
+
+
+async def test_failed_scan_makes_both_lists_unavailable(
+    hass: HomeAssistant, fake_nmap: FakeNmap, config_entry: MockConfigEntry
+) -> None:
+    """After a failed scan, neither list shows stale devices."""
+    await setup_entry(hass, config_entry)
+    fake_nmap.scan_error = OSError("boom")
+    await rescan(hass, config_entry)
+    assert hass.states.get(DEVICES_SENSOR).state == "unavailable"
+    assert hass.states.get(INACTIVE_SENSOR).state == "unavailable"
