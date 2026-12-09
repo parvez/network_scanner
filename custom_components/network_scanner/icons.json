@@ -13,5 +13,10 @@
         "default": "mdi:clock-check-outline"
       }
     }
+  },
+  "services": {
+    "name_device": {
+      "service": "mdi:tag-edit-outline"
+    }
   }
 }

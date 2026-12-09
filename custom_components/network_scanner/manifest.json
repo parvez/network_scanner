@@ -1,6 +1,7 @@
 {
   "domain": "network_scanner",
   "name": "Network Scanner",
+  "after_dependencies": ["mobile_app"],
   "codeowners": ["@parvez"],
   "config_flow": true,
   "dependencies": ["network"],
@@ -9,5 +10,5 @@
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/parvez/network_scanner/issues",
   "requirements": ["python-nmap==0.7.1"],
-  "version": "2.0.0"
+  "version": "2.1.0"
 }
