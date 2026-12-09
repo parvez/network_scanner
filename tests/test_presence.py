@@ -1,0 +1,179 @@
+"""Tests for active and inactive devices."""
+
+from __future__ import annotations
+
+from datetime import timedelta
+from typing import Any
+
+from freezegun.api import FrozenDateTimeFactory
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from homeassistant.core import HomeAssistant
+
+from custom_components.network_scanner.const import CONF_DEVICES, CONF_INACTIVE_AFTER
+from custom_components.network_scanner.scanner import KnownDevice
+
+from .conftest import DEVICES_SENSOR, FakeNmap, rescan, setup_entry
+
+PRINTER = "BC:14:14:F1:81:1B"
+ROUTER = "AA:BB:CC:00:00:01"
+PHONE = "AA:BB:CC:00:00:09"
+SPARE = "11:22:33:44:55:66"
+
+
+def active(hass: HomeAssistant) -> list[dict[str, Any]]:
+    """Return the active device list."""
+    return hass.states.get(DEVICES_SENSOR).attributes["devices"]
+
+
+def inactive(entry: MockConfigEntry) -> list[dict[str, Any]]:
+    """Return the inactive device list."""
+    return entry.runtime_data.data.inactive
+
+
+async def setup_with_options(
+    hass: HomeAssistant, entry: MockConfigEntry, **options: Any
+) -> None:
+    """Set up an entry after changing its options."""
+    entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(entry, options={**entry.options, **options})
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+
+async def test_active_devices_have_status_and_last_seen(
+    hass: HomeAssistant, fake_nmap: FakeNmap, config_entry: MockConfigEntry
+) -> None:
+    """The first scan's devices are active and last seen at that scan."""
+    await setup_entry(hass, config_entry)
+    finished = config_entry.runtime_data.data.finished
+    assert {(d["status"], d["last_seen"]) for d in active(hass)} == {
+        ("active", finished.isoformat())
+    }
+
+
+async def test_device_stays_active_within_grace(
+    hass: HomeAssistant,
+    fake_nmap: FakeNmap,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """A device missing from a scan stays active, with its last known details."""
+    await setup_entry(hass, config_entry)
+    first = config_entry.runtime_data.data.finished
+    freezer.tick(timedelta(minutes=10))
+    del fake_nmap.hosts["192.168.1.10"]
+    await rescan(hass, config_entry)
+
+    printer = next(d for d in active(hass) if d["mac"] == PRINTER)
+    assert printer["status"] == "active"
+    assert printer["last_seen"] == first.isoformat()
+    assert printer["name"] == "Brother Printer"
+    assert printer["ip"] == "192.168.1.10"
+    assert len(active(hass)) == 3
+    assert hass.states.get(DEVICES_SENSOR).state == "3"
+
+
+async def test_named_device_goes_inactive_after_grace(
+    hass: HomeAssistant,
+    fake_nmap: FakeNmap,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """A named device unseen for longer than the grace period is inactive."""
+    await setup_entry(hass, config_entry)
+    first = config_entry.runtime_data.data.finished
+    del fake_nmap.hosts["192.168.1.10"]
+    freezer.tick(timedelta(minutes=31))
+    await rescan(hass, config_entry)
+
+    assert len(active(hass)) == 2
+    assert inactive(config_entry) == [
+        {
+            "ip": "192.168.1.10",
+            "mac": PRINTER,
+            "name": "Brother Printer",
+            "type": "Printer",
+            "vendor": "Brother",
+            "hostname": "",
+            "status": "inactive",
+            "last_seen": first.isoformat(),
+        }
+    ]
+
+
+async def test_unknown_device_never_inactive(
+    hass: HomeAssistant,
+    fake_nmap: FakeNmap,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """An unknown device that leaves drops out of both lists."""
+    await setup_entry(hass, config_entry)
+    del fake_nmap.hosts["192.168.1.9"]
+    freezer.tick(timedelta(minutes=31))
+    await rescan(hass, config_entry)
+    assert PHONE not in {d["mac"] for d in active(hass)}
+    assert inactive(config_entry) == []
+
+
+async def test_inactive_order_and_never_seen(
+    hass: HomeAssistant,
+    fake_nmap: FakeNmap,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """Inactive devices are newest first; named devices never seen come last."""
+    await setup_with_options(
+        hass,
+        config_entry,
+        **{
+            CONF_DEVICES: f"{SPARE};Spare phone\n"
+            f"{ROUTER.lower()};Router\n"
+            "bc:14:14:f1:81:1b;Brother Printer;Printer"
+        },
+    )
+    del fake_nmap.hosts["192.168.1.1"]
+    freezer.tick(timedelta(minutes=1))
+    await rescan(hass, config_entry)
+    del fake_nmap.hosts["192.168.1.10"]
+    freezer.tick(timedelta(minutes=1))
+    await rescan(hass, config_entry)
+    freezer.tick(timedelta(minutes=31))
+    await rescan(hass, config_entry)
+
+    assert [d["mac"] for d in inactive(config_entry)] == [PRINTER, ROUTER, SPARE]
+    never_seen = inactive(config_entry)[-1]
+    assert never_seen["last_seen"] is None
+    assert never_seen["ip"] == ""
+    assert never_seen["name"] == "Spare phone"
+
+
+async def test_grace_follows_setting(
+    hass: HomeAssistant,
+    fake_nmap: FakeNmap,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """Mark inactive after sets the grace period."""
+    await setup_with_options(hass, config_entry, **{CONF_INACTIVE_AFTER: 300})
+    del fake_nmap.hosts["192.168.1.10"]
+    freezer.tick(timedelta(minutes=6))
+    await rescan(hass, config_entry)
+    assert [d["mac"] for d in inactive(config_entry)] == [PRINTER]
+
+
+async def test_naming_moves_device_without_rescan(
+    hass: HomeAssistant, fake_nmap: FakeNmap, config_entry: MockConfigEntry
+) -> None:
+    """Naming a device updates both lists at once, without scanning."""
+    await setup_entry(hass, config_entry)
+    scans = len(fake_nmap.scans)
+    config_entry.runtime_data.async_apply_known_devices(
+        {
+            PRINTER: KnownDevice("Brother Printer", "Printer"),
+            SPARE: KnownDevice("Spare phone", ""),
+        }
+    )
+    assert [d["mac"] for d in inactive(config_entry)] == [SPARE]
+    assert len(fake_nmap.scans) == scans

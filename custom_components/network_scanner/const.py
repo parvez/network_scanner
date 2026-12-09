@@ -27,6 +27,10 @@ DEFAULT_INACTIVE_AFTER: Final = 1800
 MIN_INACTIVE_AFTER: Final = 300
 MAX_INACTIVE_AFTER: Final = 86400
 
+# The ``status`` of a device in the device lists.
+STATUS_ACTIVE: Final = "active"
+STATUS_INACTIVE: Final = "inactive"
+
 DEFAULT_OPTIONS: Final = {
     CONF_DEVICES: "",
     CONF_SCAN_INTERVAL: DEFAULT_SCAN_INTERVAL,
