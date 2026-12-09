@@ -157,6 +157,7 @@ async def test_inactive_order_and_never_seen(
     assert [d["mac"] for d in inactive(config_entry)] == [PRINTER, ROUTER, SPARE]
     never_seen = inactive(config_entry)[-1]
     assert never_seen["last_seen"] is None
+    assert never_seen["online_since"] is None
     assert never_seen["ip"] == ""
     assert never_seen["name"] == "Spare phone"
 
@@ -418,3 +419,60 @@ async def test_online_since_survives_reload(
     await hass.config_entries.async_reload(config_entry.entry_id)
     await hass.async_block_till_done(wait_background_tasks=True)
     assert {d["online_since"] for d in active(hass)} == {first}
+
+
+SCAN = timedelta(seconds=905)  # 15-minute interval plus a few seconds of scanning
+
+
+async def test_online_since_kept_after_one_missed_scan(
+    hass: HomeAssistant,
+    fake_nmap: FakeNmap,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """With real scan timing, missing one scan keeps a device's online time."""
+    await setup_entry(hass, config_entry)
+    first = hass.states.get(LAST_SCAN_SENSOR).state
+    del fake_nmap.hosts["192.168.1.10"]
+    freezer.tick(SCAN)
+    await rescan(hass, config_entry)
+    printer_back(fake_nmap)
+    freezer.tick(SCAN)
+    await rescan(hass, config_entry)
+    assert online_since(hass, PRINTER) == first
+
+
+async def test_online_since_resets_after_two_missed_scans(
+    hass: HomeAssistant,
+    fake_nmap: FakeNmap,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """Missing scans until inactive restarts a device's online time on return."""
+    await setup_entry(hass, config_entry)
+    del fake_nmap.hosts["192.168.1.10"]
+    for _ in range(2):
+        freezer.tick(SCAN)
+        await rescan(hass, config_entry)
+    assert [d["mac"] for d in inactive(config_entry)] == [PRINTER]
+    printer_back(fake_nmap)
+    freezer.tick(SCAN)
+    await rescan(hass, config_entry)
+    assert online_since(hass, PRINTER) == hass.states.get(LAST_SCAN_SENSOR).state
+
+
+async def test_online_since_kept_with_short_grace(
+    hass: HomeAssistant,
+    fake_nmap: FakeNmap,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """A grace period shorter than the scan interval doesn't restart anyone."""
+    await setup_with_options(
+        hass, config_entry, **{CONF_SCAN_INTERVAL: 3600, CONF_INACTIVE_AFTER: 1800}
+    )
+    first = hass.states.get(LAST_SCAN_SENSOR).state
+    for _ in range(2):
+        freezer.tick(timedelta(seconds=3605))
+        await rescan(hass, config_entry)
+    assert online_since(hass, PRINTER) == first
