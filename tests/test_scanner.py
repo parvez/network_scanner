@@ -18,7 +18,9 @@ from custom_components.network_scanner.scanner import (
     parse_device_list,
     parse_extra_arguments,
     parse_targets,
+    set_device_name,
     target_addresses,
+    validate_device_name,
 )
 
 from .conftest import FakeNmap, host
@@ -210,3 +212,58 @@ def test_check_nmap_installed(fake_nmap: FakeNmap) -> None:
     assert check_nmap_installed()
     fake_nmap.installed = False
     assert not check_nmap_installed()
+
+
+NEW_MAC = "24:0A:C4:12:34:56"
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("  Kitchen plug ", "Kitchen plug"),
+        ("", None),
+        ("   ", None),
+        ("a;b", None),
+        ("a\nb", None),
+        ("a\rb", None),
+    ],
+)
+def test_validate_device_name(name: str, expected: str | None) -> None:
+    """Names are stripped; empty names and names that break the list are refused."""
+    assert validate_device_name(name) == expected
+
+
+def test_set_device_name_appends() -> None:
+    """A device that isn't listed is added on a new last line."""
+    text = "# Printers\nbc:14:14:f1:81:1b;Brother Printer;Printer"
+    assert set_device_name(text, NEW_MAC, "Kitchen plug") == (
+        "# Printers\nbc:14:14:f1:81:1b;Brother Printer;Printer\n"
+        "24:0A:C4:12:34:56;Kitchen plug"
+    )
+
+
+def test_set_device_name_empty_and_trailing_newline() -> None:
+    """Appending never leaves a blank line."""
+    assert set_device_name("", NEW_MAC, "Plug") == "24:0A:C4:12:34:56;Plug"
+    assert set_device_name("aa:bb:cc:00:00:09;Phone\n", NEW_MAC, "Plug") == (
+        "aa:bb:cc:00:00:09;Phone\n24:0A:C4:12:34:56;Plug"
+    )
+
+
+def test_set_device_name_renames_in_place() -> None:
+    """A listed device is renamed in place, however its MAC is written."""
+    text = (
+        "# bc:14:14:f1:81:1b;Old\n"
+        "BC-14-14-F1-81-1B ; Old name ; Printer\n"
+        "\n"
+        "aa:bb:cc:00:00:09;Phone"
+    )
+    assert set_device_name(text, "BC:14:14:F1:81:1B", "Brother") == (
+        "# bc:14:14:f1:81:1b;Old\n"
+        "BC-14-14-F1-81-1B;Brother;Printer\n"
+        "\n"
+        "aa:bb:cc:00:00:09;Phone"
+    )
+    assert set_device_name("aa:bb:cc:00:00:09;Phone", "AA:BB:CC:00:00:09", "Ana") == (
+        "aa:bb:cc:00:00:09;Ana"
+    )

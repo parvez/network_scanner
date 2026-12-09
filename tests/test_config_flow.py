@@ -2,25 +2,38 @@
 
 from __future__ import annotations
 
+import asyncio
 from unittest.mock import patch
 
+from freezegun.api import FrozenDateTimeFactory
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from homeassistant.config_entries import SOURCE_USER, ConfigEntryState
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.helpers import device_registry as dr
 
 from custom_components.network_scanner.config_flow import _async_suggest_ip_range
 from custom_components.network_scanner.const import (
     CONF_DEVICES,
     CONF_EXTRA_ARGUMENTS,
     CONF_IP_RANGE,
+    CONF_NOTIFY_DEVICES,
     CONF_SCAN_INTERVAL,
     DOMAIN,
 )
 
-from .conftest import IP_RANGE, FakeNmap, setup_entry
+from .conftest import (
+    DEFAULT_HOSTS,
+    IP_RANGE,
+    NEW_MAC,
+    FakeNmap,
+    add_new_host,
+    entry_with_phones,
+    rescan,
+    setup_entry,
+)
 
 # Imported before the autouse fixture replaces it on the module.
 SUGGEST = _async_suggest_ip_range
@@ -401,9 +414,9 @@ async def test_options_flow(
     await setup_entry(hass, config_entry)
     coordinator_before = config_entry.runtime_data
 
-    result = await hass.config_entries.options.async_init(config_entry.entry_id)
+    result = await open_step(hass, config_entry, "settings")
     assert result["type"] is FlowResultType.FORM
-    assert result["step_id"] == "init"
+    assert result["step_id"] == "settings"
     schema_keys = {str(key): key for key in result["data_schema"].schema}
     assert schema_keys[CONF_DEVICES].description == {
         "suggested_value": "bc:14:14:f1:81:1b;Brother Printer;Printer"
@@ -424,6 +437,7 @@ async def test_options_flow(
         CONF_DEVICES: "aa:bb:cc:00:00:09;Phone;Mobile",
         CONF_SCAN_INTERVAL: 120,
         CONF_EXTRA_ARGUMENTS: "-T4  --host-timeout 5s",
+        CONF_NOTIFY_DEVICES: [],
     }
     coordinator = config_entry.runtime_data
     assert coordinator is not coordinator_before
@@ -438,7 +452,7 @@ async def test_options_flow_clear_fields(
 ) -> None:
     """Clearing the optional fields (the form omits them) stores empty values."""
     await setup_entry(hass, config_entry)
-    result = await hass.config_entries.options.async_init(config_entry.entry_id)
+    result = await open_step(hass, config_entry, "settings")
     result = await hass.config_entries.options.async_configure(
         result["flow_id"], {CONF_SCAN_INTERVAL: 900}
     )
@@ -447,6 +461,7 @@ async def test_options_flow_clear_fields(
         CONF_DEVICES: "",
         CONF_SCAN_INTERVAL: 900,
         CONF_EXTRA_ARGUMENTS: "",
+        CONF_NOTIFY_DEVICES: [],
     }
 
 
@@ -478,10 +493,158 @@ async def test_options_flow_errors(
     await setup_entry(hass, config_entry)
     options_before = dict(config_entry.options)
 
-    result = await hass.config_entries.options.async_init(config_entry.entry_id)
+    result = await open_step(hass, config_entry, "settings")
     result = await hass.config_entries.options.async_configure(
         result["flow_id"], user_input
     )
     assert result["type"] is FlowResultType.FORM
     assert result["errors"] == errors
     assert config_entry.options == options_before
+
+
+async def open_step(hass: HomeAssistant, entry: MockConfigEntry, step_id: str) -> dict:
+    """Open Configure and pick a step from its menu."""
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert result["type"] is FlowResultType.MENU
+    assert result["menu_options"] == ["settings", "name_device"]
+    return await hass.config_entries.options.async_configure(
+        result["flow_id"], {"next_step_id": step_id}
+    )
+
+
+def selector_options(result: dict, field: str) -> list[dict[str, str]]:
+    """Return the choices a form offers for a dropdown field."""
+    for key, selector in result["data_schema"].schema.items():
+        if str(key) == field:
+            return selector.config["options"]
+    raise AssertionError(f"No field {field}")
+
+
+async def test_settings_saves_phones(
+    hass: HomeAssistant,
+    fake_nmap: FakeNmap,
+    config_entry: MockConfigEntry,
+    phone: tuple[str, list[ServiceCall]],
+) -> None:
+    """The phones chosen for alerts are saved with the other settings."""
+    await setup_entry(hass, config_entry)
+    result = await open_step(hass, config_entry, "settings")
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {CONF_SCAN_INTERVAL: 900, CONF_NOTIFY_DEVICES: [phone[0]]}
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert config_entry.options[CONF_NOTIFY_DEVICES] == [phone[0]]
+
+
+async def test_name_device_step(
+    hass: HomeAssistant,
+    fake_nmap: FakeNmap,
+    config_entry: MockConfigEntry,
+    phone: tuple[str, list[ServiceCall]],
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """Name a new device lists unknown devices, newest first, and saves the name."""
+    config_entry = entry_with_phones(config_entry, [phone[0]])
+    await setup_entry(hass, config_entry)
+    freezer.tick(60)
+    fake_nmap.hosts = {"192.168.1.10": DEFAULT_HOSTS["192.168.1.10"]}
+    add_new_host(fake_nmap)
+    await rescan(hass, config_entry)
+
+    result = await open_step(hass, config_entry, "name_device")
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "name_device"
+    options = selector_options(result, "device")
+    assert options[0] == {
+        "value": NEW_MAC,
+        "label": "Espressif Inc. · 192.168.1.47 · 24:0A:C4:12:34:56 · seen 0 seconds ago",
+    }
+    assert {option["value"] for option in options} == {
+        NEW_MAC,
+        "AA:BB:CC:00:00:01",
+        "AA:BB:CC:00:00:09",
+    }
+
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"device": NEW_MAC, "name": " Kitchen plug "}
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert config_entry.options[CONF_DEVICES] == (
+        "bc:14:14:f1:81:1b;Brother Printer;Printer\n24:0A:C4:12:34:56;Kitchen plug"
+    )
+    assert config_entry.options[CONF_NOTIFY_DEVICES] == [phone[0]]
+    assert phone[1][-1].data["message"] == "clear_notification"
+    devices = hass.states.get("sensor.network_scanner_devices").attributes["devices"]
+    assert {d["mac"]: d["name"] for d in devices}[NEW_MAC] == "Kitchen plug"
+
+
+async def test_name_device_step_invalid_name(
+    hass: HomeAssistant, fake_nmap: FakeNmap, config_entry: MockConfigEntry
+) -> None:
+    """A name that would break the device list is refused."""
+    await setup_entry(hass, config_entry)
+    options_before = dict(config_entry.options)
+    result = await open_step(hass, config_entry, "name_device")
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"device": "AA:BB:CC:00:00:09", "name": "a;b"}
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"name": "invalid_name"}
+    assert config_entry.options == options_before
+
+
+async def test_name_device_step_nothing_to_name(
+    hass: HomeAssistant, fake_nmap: FakeNmap, config_entry: MockConfigEntry
+) -> None:
+    """With every device named, there's nothing to offer."""
+    config_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(
+        config_entry,
+        options={
+            **config_entry.options,
+            CONF_DEVICES: "bc:14:14:f1:81:1b;Printer\n"
+            "aa:bb:cc:00:00:01;Router\n"
+            "aa:bb:cc:00:00:09;Phone",
+        },
+    )
+    await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    result = await open_step(hass, config_entry, "name_device")
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "no_unknown_devices"
+
+
+async def test_name_device_step_does_not_wait_for_clearing(
+    hass: HomeAssistant, fake_nmap: FakeNmap, config_entry: MockConfigEntry
+) -> None:
+    """Saving a name doesn't wait for phones to clear the alert."""
+    app_entry = MockConfigEntry(domain="mobile_app", data={"device_name": "Slow"})
+    app_entry.add_to_hass(hass)
+    slow_phone = dr.async_get(hass).async_get_or_create(
+        config_entry_id=app_entry.entry_id, identifiers={("mobile_app", "slow")}
+    )
+    release = asyncio.Event()
+
+    async def _slow_notify(call: ServiceCall) -> None:
+        if call.data.get("message") == "clear_notification":
+            await release.wait()
+
+    hass.services.async_register("notify", "mobile_app_slow", _slow_notify)
+    config_entry = entry_with_phones(config_entry, [slow_phone.id])
+    await setup_entry(hass, config_entry)
+
+    result = await open_step(hass, config_entry, "name_device")
+    result = await asyncio.wait_for(
+        hass.config_entries.options.async_configure(
+            result["flow_id"], {"device": "AA:BB:CC:00:00:09", "name": "Phone"}
+        ),
+        timeout=2,
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert config_entry.options[CONF_DEVICES].endswith("\nAA:BB:CC:00:00:09;Phone")
+
+    release.set()
+    await hass.async_block_till_done(wait_background_tasks=True)

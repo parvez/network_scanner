@@ -1,0 +1,17 @@
+name_device:
+  fields:
+    mac:
+      required: true
+      example: "24:0A:C4:12:34:56"
+      selector:
+        text:
+    name:
+      required: true
+      example: "Kitchen smart plug"
+      selector:
+        text:
+    config_entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: network_scanner

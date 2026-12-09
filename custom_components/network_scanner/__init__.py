@@ -17,6 +17,7 @@ from homeassistant.helpers import (
 )
 from homeassistant.helpers.typing import ConfigType
 
+from .alerts import async_listen_for_new_devices
 from .const import (
     CONF_DEVICES,
     CONF_EXTRA_ARGUMENTS,
@@ -29,6 +30,8 @@ from .coordinator import (
     NetworkScannerCoordinator,
     missing_mac_issue_id,
 )
+from .memory import DeviceMemory, async_remove_memory
+from .naming import async_setup_reply_listener
 from .scanner import (
     InvalidArgumentsError,
     InvalidTargetError,
@@ -38,6 +41,7 @@ from .scanner import (
     parse_targets,
     range_unique_id,
 )
+from .services import async_setup_services
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -53,6 +57,8 @@ _LEGACY_MAPPING_PREFIX = "mac_mapping_"
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Set up the Network Scanner integration."""
+    async_setup_services(hass)
+    async_setup_reply_listener(hass)
     return True
 
 
@@ -89,8 +95,12 @@ async def async_setup_entry(
             entry.title,
         )
 
-    coordinator = NetworkScannerCoordinator(hass, entry, scanner, known_devices)
+    memory = DeviceMemory(hass, entry.entry_id)
+    await memory.async_load()
+
+    coordinator = NetworkScannerCoordinator(hass, entry, scanner, known_devices, memory)
     entry.runtime_data = coordinator
+    entry.async_on_unload(async_listen_for_new_devices(hass, entry))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
     # Scan in the background so Home Assistant startup never waits for nmap. The
@@ -105,7 +115,12 @@ async def async_unload_entry(
     hass: HomeAssistant, entry: NetworkScannerConfigEntry
 ) -> bool:
     """Unload a config entry."""
-    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
+        return False
+    # Write the memory now: a reload would otherwise load it from disk before
+    # the delayed save, and report recently seen devices as new again.
+    await entry.runtime_data.memory.async_save()
+    return True
 
 
 async def async_remove_entry(
@@ -113,6 +128,7 @@ async def async_remove_entry(
 ) -> None:
     """Clean up when a config entry is deleted."""
     ir.async_delete_issue(hass, DOMAIN, missing_mac_issue_id(entry.entry_id))
+    await async_remove_memory(hass, entry.entry_id)
 
 
 async def async_migrate_entry(

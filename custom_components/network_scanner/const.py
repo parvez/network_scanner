@@ -13,6 +13,8 @@ CONF_IP_RANGE: Final = "ip_range"
 CONF_DEVICES: Final = "devices"
 CONF_SCAN_INTERVAL: Final = "scan_interval"
 CONF_EXTRA_ARGUMENTS: Final = "extra_arguments"
+# Phones (mobile_app device IDs) that get new-device alerts. Absent means none.
+CONF_NOTIFY_DEVICES: Final = "notify_devices"
 
 DEFAULT_IP_RANGE: Final = "192.168.1.0/24"
 DEFAULT_SCAN_INTERVAL: Final = 900  # seconds (15 minutes)
@@ -36,4 +38,19 @@ UNKNOWN_VENDOR: Final = "Unknown"
 
 ATTR_DEVICES: Final = "devices"
 
+# Fired the first time an entry sees a device that isn't in Known devices.
+EVENT_NEW_DEVICE: Final = "network_scanner_new_device"
+
+# The name_device action.
+SERVICE_NAME_DEVICE: Final = "name_device"
+ATTR_CONFIG_ENTRY_ID: Final = "config_entry_id"
+ATTR_MAC: Final = "mac"
+ATTR_NAME: Final = "name"
+
 ISSUE_MISSING_MAC: Final = "missing_mac_addresses"
+
+# Memory of the devices each entry has seen.
+STORAGE_VERSION: Final = 1
+STORAGE_SAVE_DELAY: Final = 30  # seconds
+# Most unknown devices offered on the "Name a new device" screen.
+MAX_NAMEABLE_DEVICES: Final = 50
