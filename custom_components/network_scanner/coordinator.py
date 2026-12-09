@@ -106,8 +106,10 @@ class NetworkScannerCoordinator(DataUpdateCoordinator[ScanResult]):
         without_mac = len(hosts) - len(devices)
         self._update_missing_mac_issue(hosts_found=len(hosts), with_mac=len(devices))
         finished = dt_util.utcnow()
+        previous_scan = self.data.finished if self.data is not None else None
         self._report_new_devices(
-            devices, self.memory.record(devices, finished, self.inactive_after)
+            devices,
+            self.memory.record(devices, finished, self.inactive_after, previous_scan),
         )
         self._scanned = devices
         active, inactive = self._build_lists(devices, finished)

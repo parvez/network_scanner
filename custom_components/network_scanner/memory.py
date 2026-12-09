@@ -80,11 +80,13 @@ class DeviceMemory:
         devices: list[dict[str, Any]],
         now: datetime,
         inactive_after: timedelta = timedelta(seconds=DEFAULT_INACTIVE_AFTER),
+        previous_scan: datetime | None = None,
     ) -> list[str]:
         """Remember the devices a scan found; return the MACs never seen before.
 
-        A device's online_since restarts when it's new, or was unseen for
-        longer than ``inactive_after`` (it had become inactive).
+        A device's online_since restarts when it's new, or was already inactive
+        at ``previous_scan`` (unseen for longer than ``inactive_after`` by
+        then). Without a previous scan (just started), ``now`` is used instead.
 
         Returns nothing until the memory is seeded by a scan with devices, and
         nothing once the memory is closed.
@@ -102,7 +104,8 @@ class DeviceMemory:
             if (
                 previous is not None
                 and "online_since" in previous
-                and _parse(previous["last_seen"]) >= now - inactive_after
+                and _parse(previous["last_seen"])
+                >= (previous_scan or now) - inactive_after
             ):
                 online_since = previous["online_since"]
             self._devices[mac] = {

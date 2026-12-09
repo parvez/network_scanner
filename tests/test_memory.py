@@ -273,3 +273,28 @@ async def test_online_since_capped(
     memory.record([dev(A)], NOW + timedelta(hours=1))
     memory.record([dev(B)], NOW)
     assert memory.get(A).online_since == NOW
+
+
+async def test_online_since_kept_when_found_every_scan(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    """Found at every scan, a device keeps its time even if scans are far apart."""
+    memory = await loaded_memory(hass)
+    grace = timedelta(minutes=30)
+    memory.record([dev(A)], NOW, grace)
+    memory.record([dev(A)], NOW + timedelta(hours=1), grace, NOW)
+    memory.record([dev(A)], NOW + timedelta(hours=2), grace, NOW + timedelta(hours=1))
+    assert memory.get(A).online_since == NOW
+
+
+async def test_online_since_boundary(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    """Unseen for exactly the grace period by the previous scan is still active."""
+    memory = await loaded_memory(hass)
+    grace = timedelta(minutes=30)
+    memory.record([dev(A)], NOW, grace)
+    previous = NOW + grace
+    memory.record([dev(B)], previous, grace, NOW)
+    memory.record([dev(A), dev(B)], previous + timedelta(minutes=15), grace, previous)
+    assert memory.get(A).online_since == NOW
