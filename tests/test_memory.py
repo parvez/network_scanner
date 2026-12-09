@@ -90,6 +90,7 @@ async def test_seen_times(hass: HomeAssistant, hass_storage: dict[str, Any]) -> 
             hostname="",
             first_seen=NOW,
             last_seen=NOW + timedelta(hours=1),
+            online_since=NOW + timedelta(hours=1),  # back after an hour away
         )
     ]
 
@@ -170,6 +171,7 @@ async def test_get(hass: HomeAssistant, hass_storage: dict[str, Any]) -> None:
         hostname="",
         first_seen=NOW,
         last_seen=NOW,
+        online_since=NOW,
     )
     assert memory.get(B) is None
 
@@ -199,3 +201,75 @@ async def test_future_times_are_capped(
     assert memory.get(A).last_seen == NOW
     assert memory.get(A).first_seen == NOW
     assert [d.mac for d in memory.seen_since(NOW - timedelta(minutes=30))] == [A, B]
+
+
+async def test_online_since_first_seen(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    """A device seen for the first time has been online since then."""
+    memory = await loaded_memory(hass)
+    memory.record([dev(A)], NOW)
+    assert memory.get(A).online_since == NOW
+
+
+async def test_online_since_kept_within_grace(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    """Missing scans within the grace period doesn't restart the clock."""
+    memory = await loaded_memory(hass)
+    grace = timedelta(minutes=30)
+    memory.record([dev(A)], NOW, grace)
+    memory.record([dev(B)], NOW + timedelta(minutes=15), grace)
+    memory.record([dev(A), dev(B)], NOW + timedelta(minutes=29), grace)
+    assert memory.get(A).online_since == NOW
+
+
+async def test_online_since_reset_after_absence(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    """A device back after being away longer than the grace period restarts."""
+    memory = await loaded_memory(hass)
+    grace = timedelta(minutes=30)
+    memory.record([dev(A)], NOW, grace)
+    memory.record([dev(B)], NOW + timedelta(minutes=20), grace)
+    back = NOW + timedelta(minutes=45)
+    memory.record([dev(A), dev(B)], back, grace)
+    assert memory.get(A).online_since == back
+    assert memory.get(B).online_since == NOW + timedelta(minutes=20)
+
+
+async def test_online_since_added_to_old_memory(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    """Memories saved before online_since existed get it at the next scan."""
+    hass_storage[STORAGE_KEY] = {
+        "version": 1,
+        "minor_version": 1,
+        "key": STORAGE_KEY,
+        "data": {
+            "devices": {
+                A: {
+                    "ip": "192.168.1.9",
+                    "vendor": "Unknown",
+                    "hostname": "",
+                    "first_seen": NOW.isoformat(),
+                    "last_seen": NOW.isoformat(),
+                }
+            }
+        },
+    }
+    memory = await loaded_memory(hass)
+    assert memory.get(A).online_since is None
+    later = NOW + timedelta(minutes=5)
+    memory.record([dev(A)], later)
+    assert memory.get(A).online_since == later
+
+
+async def test_online_since_capped(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    """After the clock goes back, online_since is no later than now."""
+    memory = await loaded_memory(hass)
+    memory.record([dev(A)], NOW + timedelta(hours=1))
+    memory.record([dev(B)], NOW)
+    assert memory.get(A).online_since == NOW
