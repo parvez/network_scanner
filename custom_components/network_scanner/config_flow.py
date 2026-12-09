@@ -54,6 +54,7 @@ from .scanner import (
     InvalidArgumentsError,
     InvalidTargetError,
     check_nmap_installed,
+    merge_device_names,
     parse_device_list,
     parse_extra_arguments,
     parse_targets,
@@ -305,6 +306,9 @@ class NetworkScannerOptionsFlow(OptionsFlowWithReload):
     Saving reloads the entry, which starts a fresh scan with the new settings.
     """
 
+    # The device list the Settings form showed, to keep names saved meanwhile.
+    _shown_devices: str | None = None
+
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
@@ -328,6 +332,9 @@ class NetworkScannerOptionsFlow(OptionsFlowWithReload):
             except InvalidArgumentsError:
                 errors[CONF_EXTRA_ARGUMENTS] = "invalid_arguments"
             if not errors:
+                current = self.config_entry.options.get(CONF_DEVICES, "")
+                if self._shown_devices is not None:
+                    devices = merge_device_names(devices, self._shown_devices, current)
                 return self.async_create_entry(
                     data={
                         CONF_DEVICES: devices,
@@ -337,6 +344,8 @@ class NetworkScannerOptionsFlow(OptionsFlowWithReload):
                     }
                 )
 
+        if self._shown_devices is None:
+            self._shown_devices = self.config_entry.options.get(CONF_DEVICES, "")
         return self.async_show_form(
             step_id="settings",
             data_schema=self.add_suggested_values_to_schema(

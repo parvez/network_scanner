@@ -226,6 +226,12 @@ NEW_MAC = "24:0A:C4:12:34:56"
         ("a;b", None),
         ("a\nb", None),
         ("a\rb", None),
+        ("a\u2028b", None),
+        ("a\u2029b", None),
+        ("a\x85b", None),
+        ("a\x0bb", None),
+        ("a\x0cb", None),
+        ("a\x1cb", None),
     ],
 )
 def test_validate_device_name(name: str, expected: str | None) -> None:

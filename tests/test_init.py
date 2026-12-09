@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import timedelta
 import threading
 
@@ -557,3 +558,70 @@ async def test_reload_before_first_seed_no_flood(
     fake_nmap.hosts = dict(DEFAULT_HOSTS)
     await rescan(hass, config_entry)
     assert events == []
+
+
+async def test_new_mac_on_several_ips_fires_once(
+    hass: HomeAssistant, fake_nmap: FakeNmap, config_entry: MockConfigEntry
+) -> None:
+    """A new device answering on two IP addresses is reported once."""
+    events = async_capture_events(hass, EVENT_NEW_DEVICE)
+    await setup_entry(hass, config_entry)
+    fake_nmap.hosts["192.168.1.47"] = host("192.168.1.47", NEW_MAC, "Espressif Inc.")
+    fake_nmap.hosts["192.168.1.48"] = host("192.168.1.48", NEW_MAC, "Espressif Inc.")
+    await rescan(hass, config_entry)
+    assert [event.data["mac"] for event in events] == [NEW_MAC]
+
+
+async def _press_scan_now_and_hold(hass: HomeAssistant, fake_nmap: FakeNmap) -> None:
+    """Start a Scan now that waits until fake_nmap.release is set."""
+    fake_nmap.release = threading.Event()
+    await hass.services.async_call(
+        "button",
+        "press",
+        {"entity_id": "button.network_scanner_scan_now"},
+        blocking=False,
+    )
+    await asyncio.sleep(0.1)
+
+
+async def test_reload_during_scan_now_alerts_once(
+    hass: HomeAssistant,
+    hass_storage: dict[str, object],
+    fake_nmap: FakeNmap,
+    config_entry: MockConfigEntry,
+) -> None:
+    """A Scan now still running during a reload doesn't report a device twice."""
+    events = async_capture_events(hass, EVENT_NEW_DEVICE)
+    await setup_entry(hass, config_entry)
+    add_new_host(fake_nmap)
+    await _press_scan_now_and_hold(hass, fake_nmap)
+
+    reload = hass.async_create_task(
+        hass.config_entries.async_reload(config_entry.entry_id)
+    )
+    await asyncio.sleep(0.2)
+    fake_nmap.release.set()
+    await reload
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    assert [event.data["mac"] for event in events] == [NEW_MAC]
+
+
+async def test_delete_during_scan_now_leaves_no_memory(
+    hass: HomeAssistant,
+    hass_storage: dict[str, object],
+    fake_nmap: FakeNmap,
+    config_entry: MockConfigEntry,
+) -> None:
+    """A Scan now finishing after the entry is deleted doesn't write its memory again."""
+    await setup_entry(hass, config_entry)
+    add_new_host(fake_nmap)
+    await _press_scan_now_and_hold(hass, fake_nmap)
+
+    await hass.config_entries.async_remove(config_entry.entry_id)
+    fake_nmap.release.set()
+    await hass.async_block_till_done(wait_background_tasks=True)
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(minutes=5))
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    assert f"network_scanner.{config_entry.entry_id}" not in hass_storage
