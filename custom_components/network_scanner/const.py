@@ -21,6 +21,12 @@ DEFAULT_SCAN_INTERVAL: Final = 900  # seconds (15 minutes)
 MIN_SCAN_INTERVAL: Final = 60
 MAX_SCAN_INTERVAL: Final = 86400
 
+# How long a device can go unseen before it counts as inactive (seconds).
+CONF_INACTIVE_AFTER: Final = "inactive_after"
+DEFAULT_INACTIVE_AFTER: Final = 1800
+MIN_INACTIVE_AFTER: Final = 300
+MAX_INACTIVE_AFTER: Final = 86400
+
 DEFAULT_OPTIONS: Final = {
     CONF_DEVICES: "",
     CONF_SCAN_INTERVAL: DEFAULT_SCAN_INTERVAL,
