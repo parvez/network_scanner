@@ -585,10 +585,12 @@ What carries over:
 ## Development
 
 ```bash
-python -m venv .venv && . .venv/bin/activate
+python3.14 -m venv .venv && . .venv/bin/activate
 pip install -r requirements_test.txt
 pytest
 ```
+
+`requirements_test.txt` tests against the newest Home Assistant (Python 3.14). `requirements_test_oldest.txt` tests against the oldest supported one, Home Assistant 2025.10 (Python 3.13). GitHub runs both for every change.
 
 ## Contributing
 
