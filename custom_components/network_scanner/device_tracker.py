@@ -8,10 +8,12 @@ from homeassistant.components.device_tracker import ScannerEntity
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr, entity_registry as er
+from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
 
+from .const import DOMAIN
 from .coordinator import NetworkScannerConfigEntry, NetworkScannerCoordinator
 
 # Scans run one at a time in the coordinator; entities only read results.
@@ -38,8 +40,7 @@ async def async_setup_entry(
     for entity in er.async_entries_for_config_entry(registry, entry.entry_id):
         if entity.domain == Platform.DEVICE_TRACKER and entity.unique_id not in wanted:
             registry.async_remove(entity.entity_id)
-            if entity.device_id is not None:
-                _async_unlink_device(hass, entry.entry_id, entity.device_id)
+    _async_remove_unused_devices(hass, entry.entry_id)
 
     tracked: set[str] = set()
 
@@ -55,20 +56,25 @@ async def async_setup_entry(
 
 
 @callback
-def _async_unlink_device(hass: HomeAssistant, entry_id: str, device_id: str) -> None:
-    """Take the entry off another integration's device once none of its entities
-    are on it, so the device no longer lists Network Scanner."""
-    if any(
-        entity.config_entry_id == entry_id
-        for entity in er.async_entries_for_device(
-            er.async_get(hass), device_id, include_disabled_entities=True
-        )
-    ):
-        return
+def _async_remove_unused_devices(hass: HomeAssistant, entry_id: str) -> None:
+    """Detach the entry from devices that none of its trackers are on any more.
+
+    A tracker's device is Network Scanner's own from Home Assistant 2026.8
+    (removing the entry deletes it), and another integration's device with the
+    same MAC before that (it's left to that integration). The entry's own
+    Network Scanner device is kept.
+    """
     devices = dr.async_get(hass)
-    device = devices.async_get(device_id)
-    if device is not None and entry_id in device.config_entries:
-        devices.async_update_device(device_id, remove_config_entry_id=entry_id)
+    entities = er.async_get(hass)
+    for device in dr.async_entries_for_config_entry(devices, entry_id):
+        if (DOMAIN, entry_id) in device.identifiers or any(
+            entity.config_entry_id == entry_id
+            for entity in er.async_entries_for_device(
+                entities, device.id, include_disabled_entities=True
+            )
+        ):
+            continue
+        devices.async_update_device(device.id, remove_config_entry_id=entry_id)
 
 
 class NetworkScannerTracker(
@@ -85,7 +91,16 @@ class NetworkScannerTracker(
         super().__init__(coordinator)
         self._mac = mac
         self._attr_mac_address = mac
+        known = coordinator.known_devices.get(mac)
+        # Home Assistant 2026.8 and later give the tracker this device; earlier
+        # versions ignore it and use another integration's device with the MAC.
+        self._attr_device_info = DeviceInfo(
+            connections={(dr.CONNECTION_NETWORK_MAC, mac)},
+            name=known.name if known else None,
+        )
         self._connected = False
+        # Before the first scan: home when the restart was long, unknown.
+        self._unsure = False
         self._follow_lists()
 
     @property
@@ -105,14 +120,15 @@ class NetworkScannerTracker(
 
     @property
     def available(self) -> bool:
-        """Before the first scan, only a recent sighting is enough to say home.
+        """Unavailable after a failed scan, and while unsure before the first one.
 
-        Otherwise the tracker waits for the scan: showing away and then home
+        A device that was home when Home Assistant stopped, longer ago than
+        Mark inactive after, waits for the scan: showing away and then home
         moments later would mark people as gone after every long restart.
         """
-        if self.coordinator.data is None:
-            return self._connected
-        return super().available
+        if not super().available:
+            return False
+        return self.coordinator.data is not None or not self._unsure
 
     @callback
     def _handle_coordinator_update(self) -> None:
@@ -127,15 +143,24 @@ class NetworkScannerTracker(
         if (known := coordinator.known_devices.get(self._mac)) is not None:
             self._attr_name = known.name
         found: dict[str, Any] | None = None
+        self._unsure = False
         if coordinator.data is None:
             remembered = coordinator.memory.get(self._mac)
+            grace = coordinator.inactive_after
             self._connected = (
                 remembered is not None
-                and remembered.last_seen
-                >= dt_util.utcnow() - coordinator.inactive_after
+                and remembered.last_seen >= dt_util.utcnow() - grace
             )
             if remembered is not None:
                 found = {"ip": remembered.ip, "hostname": remembered.hostname}
+                # Home at the last scan before the restart, but not seen since:
+                # whether it's still home isn't known until the first scan.
+                latest = coordinator.memory.latest_seen
+                self._unsure = (
+                    not self._connected
+                    and latest is not None
+                    and remembered.last_seen >= latest - grace
+                )
         else:
             found = next(
                 (d for d in coordinator.data.devices if d["mac"] == self._mac), None

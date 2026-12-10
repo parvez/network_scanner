@@ -238,6 +238,18 @@ class DeviceMemory:
             await self._store.async_save(self._data())
 
     @property
+    def seeded(self) -> bool:
+        """Return whether a scan has filled the memory (or it was loaded filled)."""
+        return self._seeded
+
+    @property
+    def latest_seen(self) -> datetime | None:
+        """Return when any device was last seen: about when the last scan ran."""
+        if not self._devices:
+            return None
+        return max(_parse(stored["last_seen"]) for stored in self._devices.values())
+
+    @property
     def closed(self) -> bool:
         """Return whether the memory stopped recording (its entry unloaded)."""
         return self._closed

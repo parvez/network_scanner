@@ -150,8 +150,11 @@ class NetworkScannerCoordinator(DataUpdateCoordinator[ScanResult]):
         finished = dt_util.utcnow()
         previous = self.data
         before = {device["mac"]: self.memory.get(device["mac"]) for device in devices}
+        # Until a scan sees other devices, don't let Home Assistant's own machine
+        # fill the memory: the first scan that does is the one remembered
+        # without alerts (nmap may not see MAC addresses at first).
         new_macs = self.memory.record(
-            devices,
+            devices if others or self.memory.seeded else [],
             finished,
             self.inactive_after,
             previous.finished if previous is not None else None,

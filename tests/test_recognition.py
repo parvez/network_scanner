@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+from unittest.mock import patch
+
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from homeassistant.core import HomeAssistant
@@ -59,3 +62,38 @@ async def test_recognize_device_without_entities(hass: HomeAssistant) -> None:
     add_registry_device(hass)
     assert recognize(hass, MAC)["kind"] is None
     assert recognize(hass, MAC)["ha_name"] == "shellyplus1pm-a8032ab12345"
+
+
+async def test_recognize_skips_network_scanners_own_devices(
+    hass: HomeAssistant,
+) -> None:
+    """Home Assistant 2026.8+ keeps one device per integration for a MAC address.
+
+    Recognition takes the other integration's, not Network Scanner's tracker device.
+    """
+    ours = MockConfigEntry(domain="network_scanner")
+    shelly = MockConfigEntry(domain="shelly")
+    ours.add_to_hass(hass)
+    shelly.add_to_hass(hass)
+
+    def device(entry: MockConfigEntry, manufacturer: str | None) -> SimpleNamespace:
+        return SimpleNamespace(
+            id=f"{entry.domain}-device",
+            config_entry_id=entry.entry_id,
+            manufacturer=manufacturer,
+            model=None,
+            name="Living room light",
+            name_by_user=None,
+        )
+
+    registry = SimpleNamespace(
+        async_get_devices=lambda *, connections: [
+            device(ours, None),
+            device(shelly, "Shelly"),
+        ]
+    )
+    with patch(
+        "custom_components.network_scanner.recognition.dr.async_get",
+        return_value=registry,
+    ):
+        assert recognize(hass, MAC)["manufacturer"] == "Shelly"
