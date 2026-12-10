@@ -62,7 +62,7 @@ bc:14:14:f1:81:1b;Brother Printer;Printer
 B1-81-11-31-A1-B1;My iPhone;Phone
 ```
 
-Devices that aren't in the list show as `Unknown Device`.
+Devices that aren't in the list show as `Unknown Device`, except Home Assistant's own machine, which shows as `Home Assistant`.
 
 ### Changing settings
 
@@ -103,13 +103,13 @@ Network Scanner remembers when it last saw each device, and splits devices into 
 
 Ignored devices are in neither list. See [Ignoring devices](#ignoring-devices).
 
-Home Assistant's own machine is in the active list too, named **Home Assistant** unless you give its MAC address a name in **Known devices**. nmap never reports a MAC address for the machine it runs on, so Network Scanner reads it from the network interface instead. It doesn't trigger a new-device alert and isn't offered under **Name a new device**. Where Home Assistant can't see the real network interface, as in Docker on a Mac or Windows PC, it isn't listed.
+Home Assistant's own machine is in the active list too, named **Home Assistant** unless you give its MAC address a name in **Known devices**. nmap never reports a MAC address for the machine it runs on, so Network Scanner reads it from the network interface instead. It doesn't trigger a new-device alert and isn't offered under **Name a new device**. This needs Home Assistant to run on Linux and see the real network interface, as with Home Assistant OS, Supervised, or Docker with host networking. In Docker on a Mac or Windows PC, or with Home Assistant Core on macOS, it isn't listed.
 
 ### Device fields
 
 Every device in both lists has:
 
-- `ip`, `mac`, `name`, `type`, `vendor`, `hostname`: as in every version. `name` and `type` come from **Known devices**; others show as `Unknown Device`.
+- `ip`, `mac`, `name`, `type`, `vendor`, `hostname`: as in every version. `name` and `type` come from **Known devices**; others show as `Unknown Device`, and Home Assistant's own machine as `Home Assistant` with an empty type.
 - `status`: `active` or `inactive`.
 - `last_seen`: when a scan last found it, as an ISO 8601 time to the second. For devices the latest scan found, it's exactly the state of `sensor.network_scanner_last_scan`, so a template can tell them apart from devices kept active by the grace period. In the inactive list, the IP address, vendor and hostname are the last ones seen. A named device that has never been seen has `last_seen: null` and empty address fields.
 - `online_since`: for active devices, when the device last came online, to the second. Skipping scans doesn't restart it as long as the device stays in the active list; becoming inactive does. It survives Home Assistant restarts shorter than **Mark inactive after**. It's `null` for inactive devices. After updating to 3.1 it starts from the first scan after the update, so a device kept active by the grace period can show `null` until it's found again.
@@ -128,9 +128,14 @@ Each device in **Known devices** gets a device tracker, such as `device_tracker.
 
 - Add it to a person under **Settings > People**, or use it in automations like "when Ana's phone leaves".
 - Home Assistant's **History** and **Logbook** show when each one came and went.
-- If another integration already added a device with the same MAC address (a Shelly plug, a TV), Home Assistant puts the tracker on that device. That device then also lists Network Scanner.
-- Naming a device adds its tracker straight away. Removing a device from **Known devices** in **Settings** removes its tracker, and takes Network Scanner off the other integration's device.
-- Until the first scan after a restart finishes, a tracker is `home` if its device was seen within **Mark inactive after**, and unavailable otherwise, so nobody shows as away just because Home Assistant restarted. If a scan fails, the trackers are unavailable until the next successful scan.
+- Each tracker has a device under Network Scanner, named after it and linked by MAC address. On Home Assistant versions before 2026.8, if another integration already added a device with the same MAC address (a Shelly plug, a TV), the tracker goes on that device instead, and that device also lists Network Scanner.
+- Naming a device adds its tracker straight away. Removing a device from **Known devices** in **Settings** removes its tracker and its device. Before Home Assistant 2026.8, it takes Network Scanner off the other integration's device instead.
+- Until the first scan after a restart finishes, a tracker is:
+  - `home` if its device was seen within **Mark inactive after**;
+  - `not_home` if it was already away at the last scan before the restart, or has never been seen;
+  - unavailable if it was home then but the restart took longer than **Mark inactive after**, so nobody shows as away just because Home Assistant was off for a while.
+
+  If a scan fails, the trackers are unavailable until the next successful scan.
 
 Unknown devices don't get a tracker. Name them to track them.
 
@@ -220,7 +225,7 @@ Both fire for every device, named or not, except [ignored](#ignoring-devices) on
 | Field | Example |
 |---|---|
 | `config_entry_id`, `entry_title`, `mac`, `ip`, `vendor`, `hostname` | as in the new-device event |
-| `name`, `type` | `Living room TV`, `TV`; `Unknown Device` if it isn't named |
+| `name`, `type` | `Living room TV`, `TV`; `Unknown Device` if it isn't named (`Home Assistant` for its own machine) |
 | `manufacturer`, `model`, `ha_name` | from the Home Assistant device with the same MAC address, or `null` |
 | `away` (back only) | `259200` |
 | `last_seen` | when it was last seen before this event |
@@ -275,7 +280,7 @@ There are three ways to ignore a device:
     mac: "24:0A:C4:12:34:56"
   ```
 
-The alert button and the action take effect at once, and clear the device's alert from every phone.
+The alert button and the action take effect at once, and clear the device's alerts from every phone.
 
 ## Activity
 
@@ -522,7 +527,7 @@ Nothing needs changing. What's new after updating:
 - **New fields on every device** ([listed here](#device-fields)). Existing fields are unchanged, so dashboard cards keep working. The 24-hour history starts at the update, so `online_periods` and `uptime` cover less than a day at first.
 - **The new-device event and alert** also carry the matching Home Assistant device's details, and the alert has an **Ignore** button.
 - **Two new settings**, **Ignored devices** and **Alert when back after**, both empty or off until you set them.
-- **From 3.2.1, Home Assistant's own machine** is in the active list, so the Devices count is one higher than before.
+- **From 3.2.1, Home Assistant's own machine** is in the active list, so the Devices count goes up: by one, or one per address the machine has in the scanned range.
 
 ## Upgrading to 3.0
 
@@ -567,7 +572,7 @@ What carries over:
 - **Can't find the settings**: they're on the integration's page, not the device page. See [Where are the settings?](#changing-settings)
 - **No alert for a new device**: check that your phone is picked under **Configure > Settings > Send new-device alerts to**, and that notifications are allowed for the Home Assistant app. Each device alerts only the first time it's seen, never for devices found by the first scan after installing (or updating from a version before 2.1), and never for devices already in **Known devices**. Alerts arrive after the next scan, so press **Scan now** to check straight away.
 - **No back alert**: **Alert when back after** is 0 (off) until you set it, and back alerts go to the phones picked for new-device alerts. A device must have been inactive, and away at least that long. The first scan after a restart, a reload or saving Settings never sends one.
-- **A device that `nmap -sn` shows is missing from the list**: if it's the machine Home Assistant runs on, nmap reports it without a MAC address; it's often listed last, out of order. Since 3.2.1 Network Scanner adds it as **Home Assistant**, except where Home Assistant can't see the real network interface (Docker on a Mac or Windows PC). Any other device without a MAC address is skipped; see the "can't see MAC addresses" entry above. If a device is only missing now and then, nmap missed it on that scan: a longer **Mark inactive after** keeps it in the active list meanwhile.
+- **A device that `nmap -sn` shows is missing from the list**: if it's the machine Home Assistant runs on, nmap reports it without a MAC address; it's often listed last, out of order. Since 3.2.1 Network Scanner adds it as **Home Assistant**, where Home Assistant runs on Linux and sees the real network interface (not in Docker on a Mac or Windows PC). Any other device without a MAC address is skipped; see the "can't see MAC addresses" entry above. If a device is only missing now and then, nmap missed it on that scan: a longer **Mark inactive after** keeps it in the active list meanwhile.
 - **A device tracker is missing**: only devices in **Known devices** get one. Name the device, from its alert or **Configure > Name a new device**.
 - **A device you ignored still shows**: it's also in **Known devices**, which always wins. Remove it from there.
 - **A device shows inactive while it's on**: it isn't answering scans, which phones with their Wi-Fi asleep often do. Raise **Configure > Settings > Mark inactive after**, and keep it longer than the scan interval.
