@@ -57,6 +57,17 @@ def alert_message(data: Mapping[str, Any]) -> str:
     return " · ".join(part for part in parts if part) + "\n" + data["mac"]
 
 
+def format_duration(seconds: int) -> str:
+    """Return a rough duration: minutes under an hour, hours under a day, days."""
+    minutes = seconds // 60
+    if minutes < 60:
+        return f"{max(minutes, 1)} min"
+    if (hours := minutes // 60) < 24:
+        return f"{hours} h"
+    days = hours // 24
+    return "1 day" if days == 1 else f"{days} days"
+
+
 def notify_service_for_device(hass: HomeAssistant, device_id: str) -> str | None:
     """Return the notify action of a phone with the Home Assistant app, if any."""
     # Look the device up from the app's entries rather than reading
