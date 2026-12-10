@@ -237,6 +237,11 @@ class DeviceMemory:
         if self._seeded and not self._closed:
             await self._store.async_save(self._data())
 
+    @property
+    def closed(self) -> bool:
+        """Return whether the memory stopped recording (its entry unloaded)."""
+        return self._closed
+
     def close(self) -> None:
         """Stop recording, once the entry is unloaded.
 

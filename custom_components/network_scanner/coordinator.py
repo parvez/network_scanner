@@ -19,6 +19,8 @@ from .const import (
     CONF_SCAN_INTERVAL,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
+    EVENT_DEVICE_BACK,
+    EVENT_DEVICE_LEFT,
     EVENT_NEW_DEVICE,
     ISSUE_MISSING_MAC,
     STATUS_ACTIVE,
@@ -28,7 +30,7 @@ from .const import (
     UPTIME_WINDOW,
     inactive_after_seconds,
 )
-from .memory import DeviceMemory, RememberedDevice
+from .memory import ActivityEntry, DeviceMemory, RememberedDevice
 from .recognition import recognize
 from .scanner import KnownDevice, NmapScanner, ScannedHost
 
@@ -55,6 +57,16 @@ class ScanResult:
 def _seen_at(moment: datetime) -> str:
     """Format a last-seen time to the second, as timestamp sensors show times."""
     return moment.isoformat(timespec="seconds")
+
+
+def _base(remembered: RememberedDevice) -> dict[str, Any]:
+    """Return a remembered device's address details, as a scan describes them."""
+    return {
+        "mac": remembered.mac,
+        "ip": remembered.ip,
+        "vendor": remembered.vendor,
+        "hostname": remembered.hostname,
+    }
 
 
 def missing_mac_issue_id(entry_id: str) -> str:
@@ -114,13 +126,18 @@ class NetworkScannerCoordinator(DataUpdateCoordinator[ScanResult]):
         without_mac = len(hosts) - len(devices)
         self._update_missing_mac_issue(hosts_found=len(hosts), with_mac=len(devices))
         finished = dt_util.utcnow()
-        previous_scan = self.data.finished if self.data is not None else None
-        self._report_new_devices(
+        previous = self.data
+        before = {device["mac"]: self.memory.get(device["mac"]) for device in devices}
+        new_macs = self.memory.record(
             devices,
-            self.memory.record(devices, finished, self.inactive_after, previous_scan),
+            finished,
+            self.inactive_after,
+            previous.finished if previous is not None else None,
         )
+        self._report_new_devices(devices, new_macs)
         self._scanned = devices
         active, inactive = self._build_lists(devices, finished)
+        self._report_changes(previous, devices, active, before, new_macs, finished)
         return ScanResult(
             devices=active,
             hosts_without_mac=without_mac,
@@ -326,6 +343,131 @@ class NetworkScannerCoordinator(DataUpdateCoordinator[ScanResult]):
                     },
                 },
             )
+
+    def _report_changes(
+        self,
+        previous: ScanResult | None,
+        scanned: list[dict[str, Any]],
+        active: list[dict[str, Any]],
+        before: dict[str, RememberedDevice | None],
+        new_macs: list[str],
+        now: datetime,
+    ) -> None:
+        """Record activity, and fire events for devices that came back or left.
+
+        Coming back and leaving are judged against the previous scan since the
+        entry started, so the first scan after a start or reload reports
+        neither: after a long outage everything would look like it changed.
+        """
+        if self.memory.closed:
+            return
+        time = _seen_at(now)
+        entries: list[ActivityEntry] = []
+        reported: set[str] = set()
+        for device in scanned:
+            mac = device["mac"]
+            if mac in new_macs and mac not in reported and not self.is_ignored(mac):
+                reported.add(mac)
+                entries.append(
+                    ActivityEntry(
+                        time=time, event="new", mac=mac, ip=device["ip"], away=None
+                    )
+                )
+        if previous is not None:
+            was_active = {device["mac"] for device in previous.devices}
+            for device in scanned:
+                mac = device["mac"]
+                remembered = before.get(mac)
+                if (
+                    remembered is None
+                    or mac in was_active
+                    or mac in reported
+                    or self.is_ignored(mac)
+                ):
+                    continue
+                reported.add(mac)
+                away = max(0, int((now - remembered.last_seen).total_seconds()))
+                self.hass.bus.async_fire(
+                    EVENT_DEVICE_BACK,
+                    {
+                        **self._event_identity(device),
+                        "away": away,
+                        "last_seen": _seen_at(remembered.last_seen),
+                    },
+                )
+                entries.append(
+                    ActivityEntry(
+                        time=time, event="back", mac=mac, ip=device["ip"], away=away
+                    )
+                )
+            is_active = {device["mac"] for device in active}
+            for device in previous.devices:
+                mac = device["mac"]
+                if mac in is_active or mac in reported or self.is_ignored(mac):
+                    continue
+                reported.add(mac)
+                remembered = self.memory.get(mac)
+                self.hass.bus.async_fire(
+                    EVENT_DEVICE_LEFT,
+                    {
+                        **self._event_identity(
+                            device if remembered is None else _base(remembered)
+                        ),
+                        "last_seen": device["last_seen"],
+                        "online_since": (
+                            _seen_at(remembered.online_since)
+                            if remembered is not None and remembered.online_since
+                            else None
+                        ),
+                    },
+                )
+                entries.append(
+                    ActivityEntry(
+                        time=time, event="left", mac=mac, ip=device["ip"], away=None
+                    )
+                )
+        self.memory.add_activity(entries)
+
+    def _event_identity(self, device: dict[str, Any]) -> dict[str, Any]:
+        """Return the fields that say which device an event is about."""
+        name, device_type = self._name_and_type(device["mac"])
+        return {
+            "config_entry_id": self.config_entry.entry_id,
+            "entry_title": self.config_entry.title,
+            "mac": device["mac"],
+            "ip": device["ip"],
+            "name": name,
+            "type": device_type,
+            "vendor": device["vendor"],
+            "hostname": device["hostname"],
+        }
+
+    def activity_entries(self) -> list[dict[str, Any]]:
+        """Return recent activity, newest first, with current names.
+
+        Entries for ignored devices are left out.
+        """
+        entries = []
+        for entry in self.memory.activity:
+            mac = entry["mac"]
+            if self.is_ignored(mac):
+                continue
+            name, device_type = self._name_and_type(mac)
+            remembered = self.memory.get(mac)
+            entries.append(
+                {
+                    "time": entry["time"],
+                    "event": entry["event"],
+                    "mac": mac,
+                    "ip": entry["ip"],
+                    "name": name,
+                    "type": device_type,
+                    "vendor": remembered.vendor if remembered else "",
+                    "hostname": remembered.hostname if remembered else "",
+                    "away": entry["away"],
+                }
+            )
+        return entries
 
     @callback
     def async_apply_ignored(self, ignored: set[str]) -> None:

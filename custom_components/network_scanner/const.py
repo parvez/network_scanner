@@ -68,6 +68,7 @@ UNKNOWN_DEVICE: Final = "Unknown Device"
 UNKNOWN_VENDOR: Final = "Unknown"
 
 ATTR_DEVICES: Final = "devices"
+ATTR_ENTRIES: Final = "entries"
 
 # Fired the first time an entry sees a device that isn't in Known devices.
 EVENT_NEW_DEVICE: Final = "network_scanner_new_device"
