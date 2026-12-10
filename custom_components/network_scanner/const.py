@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from datetime import timedelta
 from typing import Any, Final
 
 DOMAIN: Final = "network_scanner"
@@ -78,3 +79,7 @@ STORAGE_VERSION: Final = 1
 STORAGE_SAVE_DELAY: Final = 30  # seconds
 # Most unknown devices offered on the "Name a new device" screen.
 MAX_NAMEABLE_DEVICES: Final = 50
+# Activity entries kept, newest first.
+MAX_ACTIVITY: Final = 50
+# How far back each device's online history goes.
+UPTIME_WINDOW: Final = timedelta(hours=24)

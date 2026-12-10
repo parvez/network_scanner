@@ -91,6 +91,7 @@ async def test_seen_times(hass: HomeAssistant, hass_storage: dict[str, Any]) -> 
             first_seen=NOW,
             last_seen=NOW + timedelta(hours=1),
             online_since=NOW + timedelta(hours=1),  # back after an hour away
+            periods=((NOW, NOW),),
         )
     ]
 
@@ -298,3 +299,155 @@ async def test_online_since_boundary(
     memory.record([dev(B)], previous, grace, NOW)
     memory.record([dev(A), dev(B)], previous + timedelta(minutes=15), grace, previous)
     assert memory.get(A).online_since == NOW
+
+
+def activity(time: datetime, mac: str = A, event: str = "new") -> dict[str, Any]:
+    """Return an activity entry."""
+    return {
+        "time": time.isoformat(),
+        "event": event,
+        "mac": mac,
+        "ip": "",
+        "away": None,
+    }
+
+
+GRACE = timedelta(minutes=30)
+
+
+async def test_period_closed_when_device_returns(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    """Coming back after being inactive closes the previous online period."""
+    memory = await loaded_memory(hass)
+    memory.record([dev(A)], NOW, GRACE)
+    memory.record([dev(A)], NOW + timedelta(minutes=10), GRACE)
+    memory.record([dev(B)], NOW + timedelta(minutes=45), GRACE)
+    back = NOW + timedelta(minutes=60)
+    memory.record([dev(A), dev(B)], back, GRACE, NOW + timedelta(minutes=45))
+    assert memory.get(A).periods == ((NOW, NOW + timedelta(minutes=10)),)
+    assert memory.get(A).online_since == back
+    assert memory.get(B).periods == ()
+
+
+async def test_no_period_when_kept_by_grace(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    """A device that skips a scan within the grace period stays in one period."""
+    memory = await loaded_memory(hass)
+    memory.record([dev(A)], NOW, GRACE)
+    memory.record([dev(B)], NOW + timedelta(minutes=15), GRACE)
+    memory.record([dev(A), dev(B)], NOW + timedelta(minutes=29), GRACE)
+    assert memory.get(A).periods == ()
+
+
+async def test_periods_pruned_after_a_day(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    """Periods that ended more than 24 hours ago are forgotten."""
+    memory = await loaded_memory(hass)
+    memory.record([dev(A)], NOW, GRACE)
+    memory.record([dev(A)], NOW + timedelta(minutes=10), GRACE)
+    memory.record([dev(A)], NOW + timedelta(hours=2), GRACE)
+    memory.record([dev(A)], NOW + timedelta(hours=2, minutes=10), GRACE)
+    memory.record([dev(A)], NOW + timedelta(hours=26), GRACE)
+    assert memory.get(A).periods == (
+        (NOW + timedelta(hours=2), NOW + timedelta(hours=2, minutes=10)),
+    )
+
+
+async def test_history_since_set_once(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    """The memory notes when it started keeping online periods, once."""
+    memory = await loaded_memory(hass)
+    assert memory.history_since is None
+    memory.record([dev(A)], NOW)
+    memory.record([dev(A)], NOW + timedelta(hours=1))
+    assert memory.history_since == NOW
+
+
+async def test_history_since_added_to_old_memory(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    """A memory saved by 3.1 starts keeping periods at its next scan."""
+    seen = NOW.isoformat()
+    hass_storage[STORAGE_KEY] = {
+        "version": 1,
+        "key": STORAGE_KEY,
+        "data": {
+            "devices": {
+                A: {
+                    "ip": "192.168.1.9",
+                    "vendor": "Unknown",
+                    "hostname": "",
+                    "first_seen": seen,
+                    "last_seen": seen,
+                    "online_since": seen,
+                }
+            }
+        },
+    }
+    memory = await loaded_memory(hass)
+    later = NOW + timedelta(minutes=15)
+    memory.record([dev(A)], later)
+    assert memory.history_since == later
+    assert memory.activity == []
+
+
+async def test_activity_newest_first_capped_at_50(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    """Activity keeps the newest 50 entries, newest first."""
+    memory = await loaded_memory(hass)
+    memory.record([dev(A)], NOW)
+    for minute in range(60):
+        memory.add_activity([activity(NOW + timedelta(minutes=minute))])
+    entries = memory.activity
+    assert len(entries) == 50
+    assert entries[0]["time"] == (NOW + timedelta(minutes=59)).isoformat()
+    assert entries[-1]["time"] == (NOW + timedelta(minutes=10)).isoformat()
+
+
+async def test_closed_memory_adds_no_activity(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    """A closed memory ignores activity."""
+    memory = await loaded_memory(hass)
+    memory.record([dev(A)], NOW)
+    memory.close()
+    memory.add_activity([activity(NOW)])
+    assert memory.activity == []
+
+
+async def test_activity_and_periods_survive_reload(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    """Periods, activity and the start of history are saved."""
+    memory = await loaded_memory(hass)
+    memory.record([dev(A)], NOW, GRACE)
+    memory.record([dev(B)], NOW + timedelta(hours=1), GRACE)
+    memory.record([dev(A), dev(B)], NOW + timedelta(hours=2), GRACE)
+    memory.add_activity([activity(NOW + timedelta(hours=2), event="back")])
+    await memory.async_save()
+
+    reloaded = await loaded_memory(hass)
+    assert reloaded.get(A).periods == ((NOW, NOW),)
+    assert reloaded.activity == memory.activity
+    assert reloaded.history_since == NOW
+
+
+async def test_future_periods_and_activity_are_capped(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    """After the clock goes back, periods and activity aren't in the future."""
+    memory = await loaded_memory(hass)
+    ahead = NOW + timedelta(hours=3)
+    memory.record([dev(A)], ahead, GRACE)
+    memory.record([dev(B)], ahead + timedelta(hours=1), GRACE)
+    memory.record([dev(A), dev(B)], ahead + timedelta(hours=2), GRACE)
+    memory.add_activity([activity(ahead + timedelta(hours=2))])
+    memory.record([dev(C)], NOW, GRACE)
+    assert memory.get(A).periods == ((NOW, NOW),)
+    assert memory.activity[0]["time"] == NOW.isoformat()
+    assert memory.history_since == NOW
