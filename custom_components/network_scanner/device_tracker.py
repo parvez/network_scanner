@@ -59,10 +59,10 @@ async def async_setup_entry(
 def _async_remove_unused_devices(hass: HomeAssistant, entry_id: str) -> None:
     """Detach the entry from devices that none of its trackers are on any more.
 
-    A tracker's device is Network Scanner's own from Home Assistant 2026.8
-    (removing the entry deletes it), and another integration's device with the
-    same MAC before that (it's left to that integration). The entry's own
-    Network Scanner device is kept.
+    From Home Assistant 2026.8 a tracker's device is Network Scanner's own, and
+    is removed. Before that it's another integration's device with the same
+    MAC, which is left to that integration. The entry's own Network Scanner
+    device is kept.
     """
     devices = dr.async_get(hass)
     entities = er.async_get(hass)
@@ -74,7 +74,11 @@ def _async_remove_unused_devices(hass: HomeAssistant, entry_id: str) -> None:
             )
         ):
             continue
-        devices.async_update_device(device.id, remove_config_entry_id=entry_id)
+        if hasattr(device, "config_entry_id"):
+            # Home Assistant 2026.8 and later: the device is the entry's own.
+            devices.async_remove_device(device.id)
+        else:
+            devices.async_update_device(device.id, remove_config_entry_id=entry_id)
 
 
 class NetworkScannerTracker(
@@ -82,8 +86,14 @@ class NetworkScannerTracker(
 ):
     """Home while a named device is in the active list, away otherwise.
 
-    It has no device of its own: Home Assistant attaches it to the device
-    another integration added with the same MAC address, if there is one.
+    Its device depends on the Home Assistant version:
+    - before 2026.8, Home Assistant attaches it to the device another
+      integration added with the same MAC address, if there is one;
+    - 2026.8 to 2026.11, Home Assistant gives it a Network Scanner device of
+      its own, named after the hostname or MAC address, if another integration
+      knows the MAC; it's renamed to the Known devices name once added (so at
+      each start the name briefly flips, which nothing shows);
+    - 2026.12 and later use the device info set here.
     """
 
     def __init__(self, coordinator: NetworkScannerCoordinator, mac: str) -> None:
@@ -92,8 +102,8 @@ class NetworkScannerTracker(
         self._mac = mac
         self._attr_mac_address = mac
         known = coordinator.known_devices.get(mac)
-        # Home Assistant 2026.8 and later give the tracker this device; earlier
-        # versions ignore it and use another integration's device with the MAC.
+        # Home Assistant 2026.12 and later give the tracker this device. Earlier
+        # versions ignore it (see the class docstring).
         self._attr_device_info = DeviceInfo(
             connections={(dr.CONNECTION_NETWORK_MAC, mac)},
             name=known.name if known else None,
@@ -130,11 +140,42 @@ class NetworkScannerTracker(
             return False
         return self.coordinator.data is not None or not self._unsure
 
+    async def async_added_to_hass(self) -> None:
+        """Name the tracker's own device once Home Assistant has created it."""
+        await super().async_added_to_hass()
+        self._async_name_own_device()
+
     @callback
     def _handle_coordinator_update(self) -> None:
         """Follow the latest lists and names."""
         self._follow_lists()
+        self._async_name_own_device()
         super()._handle_coordinator_update()
+
+    @callback
+    def _async_name_own_device(self) -> None:
+        """Give the tracker's own device the Known devices name.
+
+        From Home Assistant 2026.8 a tracker can have a device of its own, which
+        Home Assistant names after the hostname or MAC address until 2026.12,
+        and shows before the tracker's name. Another integration's device
+        (before 2026.8) is never renamed.
+        """
+        if (
+            self.registry_entry is None
+            or self.registry_entry.device_id is None
+            or (known := self.coordinator.known_devices.get(self._mac)) is None
+        ):
+            return
+        devices = dr.async_get(self.hass)
+        device = devices.async_get(self.registry_entry.device_id)
+        if (
+            device is not None
+            and getattr(device, "config_entry_id", None)
+            == self.coordinator.config_entry.entry_id
+            and device.name != known.name
+        ):
+            devices.async_update_device(device.id, name=known.name)
 
     def _follow_lists(self) -> None:
         """Take the name, state and addresses from the lists (or, before the

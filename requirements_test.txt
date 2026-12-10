@@ -1,2 +1,4 @@
-pytest-homeassistant-custom-component==0.13.316
+# Newest Home Assistant with a test package (2026.10.4). The oldest supported
+# one is tested with requirements_test_oldest.txt.
+pytest-homeassistant-custom-component==0.13.375
 python-nmap==0.7.1

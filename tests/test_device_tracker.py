@@ -10,7 +10,13 @@ from freezegun.api import FrozenDateTimeFactory
 import nmap
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from homeassistant.const import STATE_HOME, STATE_NOT_HOME, STATE_UNAVAILABLE
+from homeassistant.const import (
+    MAJOR_VERSION,
+    MINOR_VERSION,
+    STATE_HOME,
+    STATE_NOT_HOME,
+    STATE_UNAVAILABLE,
+)
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.device_registry import DeviceInfo
@@ -25,6 +31,9 @@ from .test_presence import PHONE, PRINTER
 from .test_recognition import add_registry_device
 
 TRACKER = "device_tracker.brother_printer"
+# From Home Assistant 2026.8 a device belongs to one integration, and a tracker
+# gets a Network Scanner device of its own instead of joining another's.
+SINGLE_ENTRY_DEVICES = (MAJOR_VERSION, MINOR_VERSION) >= (2026, 8)
 
 
 def trackers(hass: HomeAssistant, entry: MockConfigEntry) -> list[er.RegistryEntry]:
@@ -279,24 +288,32 @@ async def test_tracker_describes_its_device(
 async def test_leftover_device_link_removed_on_load(
     hass: HomeAssistant, fake_nmap: FakeNmap, config_entry: MockConfigEntry
 ) -> None:
-    """A device linked by 3.2.0 with no tracker left is unlinked at the next start."""
-    device = add_registry_device(hass, "AA:BB:CC:00:00:55")
+    """A device 3.2.0 left with no tracker on it is cleaned up at the next start."""
+    mac = "AA:BB:CC:00:00:55"
+    registry = dr.async_get(hass)
     config_entry.add_to_hass(hass)
-    dr.async_get(hass).async_update_device(
-        device.id, add_config_entry_id=config_entry.entry_id
-    )
+    if SINGLE_ENTRY_DEVICES:
+        leftover = registry.async_get_or_create(
+            config_entry_id=config_entry.entry_id,
+            connections={(dr.CONNECTION_NETWORK_MAC, mac)},
+            name="Old tracker device",
+        )
+    else:
+        leftover = add_registry_device(hass, mac)
+        registry.async_update_device(
+            leftover.id, add_config_entry_id=config_entry.entry_id
+        )
     await hass.config_entries.async_setup(config_entry.entry_id)
     await hass.async_block_till_done(wait_background_tasks=True)
-    assert (
-        config_entry.entry_id
-        not in dr.async_get(hass).async_get(device.id).config_entries
-    )
+    ours = {
+        device.id
+        for device in dr.async_entries_for_config_entry(registry, config_entry.entry_id)
+    }
+    assert leftover.id not in ours
     service = [
-        d
-        for d in dr.async_entries_for_config_entry(
-            dr.async_get(hass), config_entry.entry_id
-        )
-        if (DOMAIN, config_entry.entry_id) in d.identifiers
+        registry.async_get(device_id)
+        for device_id in ours
+        if (DOMAIN, config_entry.entry_id) in registry.async_get(device_id).identifiers
     ]
     assert len(service) == 1
 
@@ -304,12 +321,33 @@ async def test_leftover_device_link_removed_on_load(
 async def test_tracker_attaches_to_registry_device(
     hass: HomeAssistant, fake_nmap: FakeNmap, config_entry: MockConfigEntry
 ) -> None:
-    """A device another integration added with this MAC gets the tracker."""
+    """A device another integration added with this MAC gets the tracker.
+
+    From Home Assistant 2026.8 the tracker gets its own device instead.
+    """
     device = add_registry_device(hass, PRINTER)
     await setup_entry(hass, config_entry)
     [entity] = trackers(hass, config_entry)
-    assert entity.device_id == device.id
+    if SINGLE_ENTRY_DEVICES:
+        own = dr.async_get(hass).async_get(entity.device_id)
+        assert own.id != device.id
+        assert own.config_entry_id == config_entry.entry_id
+        assert own.name == "Brother Printer"
+    else:
+        assert entity.device_id == device.id
     assert hass.states.get(TRACKER).attributes["friendly_name"] == "Brother Printer"
+
+    await hass.services.async_call(
+        DOMAIN, "name_device", {"mac": PRINTER, "name": "Office printer"}, blocking=True
+    )
+    await hass.async_block_till_done()
+    assert hass.states.get(TRACKER).attributes["friendly_name"] == "Office printer"
+    renamed = dr.async_get(hass).async_get(entity.device_id)
+    if SINGLE_ENTRY_DEVICES:
+        assert renamed.name == "Office printer"
+    else:
+        # Another integration's device keeps its own name.
+        assert renamed.name == "shellyplus1pm-a8032ab12345"
 
 
 async def test_tracker_follows_rescan_after_naming(
@@ -332,16 +370,23 @@ async def test_tracker_follows_rescan_after_naming(
 async def test_removed_tracker_unlinks_other_device(
     hass: HomeAssistant, fake_nmap: FakeNmap, config_entry: MockConfigEntry
 ) -> None:
-    """A device taken out of Known devices no longer lists Network Scanner."""
+    """A device taken out of Known devices leaves nothing behind.
+
+    Its own tracker device is removed (Home Assistant 2026.8+), or Network
+    Scanner is taken off the other integration's device (earlier versions).
+    """
     device = add_registry_device(hass, PRINTER)
     await setup_entry(hass, config_entry)
-    registry = dr.async_get(hass)
-    assert config_entry.entry_id in registry.async_get(device.id).config_entries
+    [entity] = trackers(hass, config_entry)
+    tracker_device = entity.device_id
     hass.config_entries.async_update_entry(
         config_entry, options={**config_entry.options, CONF_DEVICES: ""}
     )
     await hass.config_entries.async_reload(config_entry.entry_id)
     await hass.async_block_till_done(wait_background_tasks=True)
-    linked = registry.async_get(device.id)
-    assert linked is not None
-    assert config_entry.entry_id not in linked.config_entries
+    registry = dr.async_get(hass)
+    assert registry.async_get(device.id) is not None
+    if SINGLE_ENTRY_DEVICES:
+        assert registry.async_get(tracker_device) is None
+    else:
+        assert config_entry.entry_id not in registry.async_get(device.id).config_entries

@@ -1,0 +1,5 @@
+# Oldest Home Assistant the integration supports (2025.10.0, as in hacs.json).
+pytest-homeassistant-custom-component==0.13.285
+python-nmap==0.7.1
+# Home Assistant 2025.10's DNS library (aiodns 3.5) breaks with pycares 5.
+pycares==4.11.0
