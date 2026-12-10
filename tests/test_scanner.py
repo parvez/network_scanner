@@ -17,13 +17,14 @@ from custom_components.network_scanner.scanner import (
     normalize_mac,
     parse_device_list,
     parse_extra_arguments,
+    parse_response_times,
     parse_targets,
     set_device_name,
     target_addresses,
     validate_device_name,
 )
 
-from .conftest import FakeNmap, host
+from .conftest import FakeNmap, host, nmap_xml
 
 
 @pytest.mark.parametrize(
@@ -205,6 +206,34 @@ def test_scan(fake_nmap: FakeNmap) -> None:
     assert fake_nmap.scans == [
         ("192.168.1.0/24", "-sn -T4 --host-timeout 5s", SCAN_TIMEOUT)
     ]
+
+
+def test_parse_response_times() -> None:
+    """nmap's srtt (microseconds) becomes milliseconds; unmeasured hosts are left out."""
+    xml = nmap_xml({"192.168.1.1": "144", "192.168.1.9": "22400", "192.168.1.10": "-1"})
+    xml = xml.replace(
+        b"</nmaprun>",
+        b'<host><address addr="192.168.1.20" addrtype="ipv4"/></host></nmaprun>',
+    )
+    assert parse_response_times(xml) == {"192.168.1.1": 0.14, "192.168.1.9": 22.4}
+    assert parse_response_times(xml.decode()) == {
+        "192.168.1.1": 0.14,
+        "192.168.1.9": 22.4,
+    }
+
+
+@pytest.mark.parametrize("xml", [b"", "", b"<nmaprun", "not xml"])
+def test_parse_response_times_bad_xml(xml: bytes | str) -> None:
+    """Output that isn't valid XML gives no response times."""
+    assert parse_response_times(xml) == {}
+
+
+def test_scan_reports_response_time(fake_nmap: FakeNmap) -> None:
+    """Each host gets the response time nmap measured, if any."""
+    fake_nmap.xml = nmap_xml({"192.168.1.10": "144"})
+    hosts = {h.ip: h for h in NmapScanner("192.168.1.0/24", []).scan()}
+    assert hosts["192.168.1.10"].response_time == 0.14
+    assert hosts["192.168.1.1"].response_time is None
 
 
 def test_check_nmap_installed(fake_nmap: FakeNmap) -> None:

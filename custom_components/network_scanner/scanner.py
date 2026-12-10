@@ -14,6 +14,7 @@ import re
 import shlex
 import string
 import threading
+from xml.etree import ElementTree
 
 import nmap
 
@@ -73,6 +74,39 @@ class ScannedHost:
     mac: str | None
     vendor: str | None
     hostname: str | None
+    # Round-trip time nmap measured, in milliseconds.
+    response_time: float | None = None
+
+
+def parse_response_times(xml: str | bytes) -> dict[str, float]:
+    """Return the round-trip time nmap measured for each IPv4 address, in ms.
+
+    python-nmap drops the ``<times srtt="…">`` element (microseconds) of its
+    XML output, so it's read here. Hosts without a measurement are left out;
+    output that isn't valid XML gives an empty result.
+    """
+    try:
+        root = ElementTree.fromstring(xml)
+    except ElementTree.ParseError:
+        return {}
+    times: dict[str, float] = {}
+    for host_element in root.iter("host"):
+        address = next(
+            (
+                element.get("addr")
+                for element in host_element.iter("address")
+                if element.get("addrtype") == "ipv4"
+            ),
+            None,
+        )
+        srtt = host_element.find("times")
+        try:
+            microseconds = int(srtt.get("srtt", "")) if srtt is not None else -1
+        except ValueError:
+            continue
+        if address and microseconds > 0:
+            times[address] = round(microseconds / 1000, 2)
+    return times
 
 
 def normalize_mac(value: str) -> str | None:
@@ -317,6 +351,7 @@ class NmapScanner:
             self._nmap.scan(
                 hosts=self._targets, arguments=self._arguments, timeout=SCAN_TIMEOUT
             )
+            response_times = parse_response_times(self._nmap.get_nmap_last_output())
             hosts: list[ScannedHost] = []
             for address in self._nmap.all_hosts():
                 result = self._nmap[address]
@@ -340,6 +375,7 @@ class NmapScanner:
                         mac=mac,
                         vendor=vendor,
                         hostname=result.hostname() or None,
+                        response_time=response_times.get(ip),
                     )
                 )
         hosts.sort(key=_ip_sort_key)
