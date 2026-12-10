@@ -47,7 +47,7 @@ from .services import async_setup_services
 
 _LOGGER = logging.getLogger(__name__)
 
-PLATFORMS: list[Platform] = [Platform.BUTTON, Platform.SENSOR]
+PLATFORMS: list[Platform] = [Platform.BUTTON, Platform.DEVICE_TRACKER, Platform.SENSOR]
 
 # Configuration is UI-only since 2.0.0. A leftover `network_scanner:` block in
 # configuration.yaml makes Home Assistant show a notice instead of being ignored
