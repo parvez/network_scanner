@@ -1,0 +1,3 @@
+# Oldest Home Assistant the integration supports (2025.10.0, as in hacs.json).
+pytest-homeassistant-custom-component==0.13.285
+python-nmap==0.7.1
