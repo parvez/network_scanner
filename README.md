@@ -9,6 +9,12 @@ Network Scanner finds the devices on your local network with an nmap ping scan. 
 - Scans one or more IPv4 ranges, in the background, as soon as Home Assistant starts, then on a schedule (every 15 minutes by default).
 - A **Scan now** button for an immediate scan.
 - A device list that names devices by MAC address.
+- **New in 3.2:**
+  - A [presence entity](#presence-entities) for each named device: home or away, ready for people and automations.
+  - Events, and optional phone alerts, when a device [comes back or leaves](#back-and-left-events).
+  - A [Last activity](#activity) sensor and Logbook entries for new, returning and departed devices.
+  - An [ignore list](#ignoring-devices) for visitors' phones and anything else you don't want to hear about.
+  - For every device: first seen, response time, 24-hour uptime, and brand, model and kind from the Home Assistant device with the same MAC address. See [Active and inactive devices](#active-and-inactive-devices).
 - **New in 3.1:** how long each active device has been online (`online_since`).
 - **New in 3.0:** separate lists of active and inactive devices, with when each was last seen. See [Active and inactive devices](#active-and-inactive-devices).
 - **New in 2.1:** an alert on your phone the first time an unknown device joins, which you can answer with a name. See [New device alerts](#new-device-alerts).
@@ -64,9 +70,10 @@ Devices that aren't in the list show as `Unknown Device`.
 
 **Configure** opens a menu:
 
-- **Settings** changes the known devices, the scan interval, **Mark inactive after**, extra nmap arguments, and which phones get [new device alerts](#new-device-alerts). Saving applies the change and starts a new scan.
+- **Settings** changes the known devices, the [ignored devices](#ignoring-devices), the scan interval, **Mark inactive after**, extra nmap arguments, which phones get [new device alerts](#new-device-alerts), and **Alert when back after**. Saving applies the change and starts a new scan.
   - **Scan interval**: seconds between scans, from 60 to 86,400 (1 day). The default is 900 (15 minutes).
   - **Mark inactive after**: how many seconds a device can go unseen before it counts as [inactive](#active-and-inactive-devices), from 300 (5 minutes) to 86,400 (1 day). Until you set it, it's 1,800 (30 minutes) or twice the scan interval, whichever is longer. Keep it longer than the scan interval: at the scan interval or shorter, a device that misses a single scan shows as inactive.
+  - **Alert when back after**: also alert the chosen phones when a device comes back after being away at least this many seconds, up to 2,592,000 (30 days). For example 86,400 for a day. 0, the default, turns these alerts off. See [Back and left events](#back-and-left-events).
 - **Name a new device** lists the unknown devices Network Scanner has seen, so you can name one without typing its MAC address.
 - **Reconfigure** (in the ⋮ menu) changes the IP range.
 
@@ -76,14 +83,16 @@ Extra nmap arguments are added after `-sn` (ping scan), for example `-T4 --host-
 
 | Entity | Description |
 |---|---|
-| `sensor.network_scanner_devices` | Number of [active devices](#active-and-inactive-devices). The `devices` attribute lists each one's `ip`, `mac`, `name`, `type`, `vendor`, `hostname`, `status`, `last_seen` and `online_since`. |
-| `sensor.network_scanner_inactive_devices` | Number of named devices that are [inactive](#active-and-inactive-devices). Its `devices` attribute lists them with the same keys, most recently seen first. |
+| `sensor.network_scanner_devices` | Number of [active devices](#active-and-inactive-devices). The `devices` attribute lists each one with [these fields](#device-fields). |
+| `sensor.network_scanner_inactive_devices` | Number of named devices that are [inactive](#active-and-inactive-devices). Its `devices` attribute lists them with the same fields, most recently seen first. |
+| `sensor.network_scanner_last_activity` | When something last happened, with recent [activity](#activity) in its `entries` attribute. |
 | `sensor.network_scanner_last_scan` | When the last successful scan finished (diagnostic). |
 | `button.network_scanner_scan_now` | Starts a scan immediately. Use the `button.press` action to scan from an automation. |
+| `device_tracker.<name>` | One per device in **Known devices**: `home` while it's active, `not_home` otherwise. See [Presence entities](#presence-entities). |
 
 Only devices whose MAC address nmap can see are counted; that usually excludes the machine Home Assistant runs on.
 
-The `devices` attributes aren't saved to the history database, because on larger networks they exceed the 16 KB Home Assistant stores per state. Dashboards and templates still see them.
+The `devices` and `entries` attributes aren't saved to the history database, because on larger networks they exceed the 16 KB Home Assistant stores per state. Dashboards and templates still see them.
 
 ## Active and inactive devices
 
@@ -92,13 +101,36 @@ Network Scanner remembers when it last saw each device, and splits devices into 
 - **Active** (`sensor.network_scanner_devices`): devices found by the latest scan, plus devices seen within the last **Mark inactive after** seconds (1,800, or 30 minutes, by default, or twice the scan interval if that's longer). That grace period keeps a phone whose Wi-Fi is asleep from dropping out every time it skips a scan.
 - **Inactive** (`sensor.network_scanner_inactive_devices`): devices in **Known devices** that aren't active. Unknown devices never appear here; they just leave the active list, so visitors' phones don't pile up.
 
+Ignored devices are in neither list. See [Ignoring devices](#ignoring-devices).
+
+### Device fields
+
 Every device in both lists has:
 
+- `ip`, `mac`, `name`, `type`, `vendor`, `hostname`: as in every version. `name` and `type` come from **Known devices**; others show as `Unknown Device`.
 - `status`: `active` or `inactive`.
 - `last_seen`: when a scan last found it, as an ISO 8601 time to the second. For devices the latest scan found, it's exactly the state of `sensor.network_scanner_last_scan`, so a template can tell them apart from devices kept active by the grace period. In the inactive list, the IP address, vendor and hostname are the last ones seen. A named device that has never been seen has `last_seen: null` and empty address fields.
 - `online_since`: for active devices, when the device last came online, to the second. Skipping scans doesn't restart it as long as the device stays in the active list; becoming inactive does. It survives Home Assistant restarts shorter than **Mark inactive after**. It's `null` for inactive devices. After updating to 3.1 it starts from the first scan after the update, so a device kept active by the grace period can show `null` until it's found again.
+- `first_seen`: when Network Scanner first found it, to the second. Cards use it for a NEW badge.
+- `in_latest_scan`: `true` if the latest scan found it. `false` for a device kept active by the grace period, and for inactive devices.
+- `response_time`: how long the device took to answer the latest scan, in milliseconds, as nmap measured it. `null` if the latest scan didn't find it or nmap didn't report a time.
+- `manufacturer`, `model`, `ha_name`, `kind`: from the Home Assistant device that has the same MAC address, added by any integration (Shelly, Cast, a router integration and so on). `ha_name` is its name in Home Assistant. `kind` is worked out from its entities: Camera, Media player, Thermostat, Vacuum, Lock, Alarm, Cover, Fan, Light, Switch or Sensor. All `null` when Home Assistant has no device with that MAC address.
+- `online_periods`: when the device was active during the last 24 hours, as a list of `[start, end]` times, oldest first. An active device's last period ends at the latest scan.
+- `uptime`: the percentage of the last 24 hours the device was active, to one decimal. It counts from when the device was first seen, or from updating to 3.2, if that was less than 24 hours ago. `null` for a named device that has never been seen.
 
 Naming a device from a phone alert or with the `network_scanner.name_device` action moves it between the lists straight away. Naming it under **Configure** (**Name a new device** or **Settings**) takes effect once the scan that saving starts has finished. If a scan fails, both sensors are unavailable until the next successful scan.
+
+## Presence entities
+
+Each device in **Known devices** gets a device tracker, such as `device_tracker.brother_printer`. It's `home` while the device is in the active list, grace period included, and `not_home` once it's inactive. Its attributes have the device's IP address, MAC address and hostname.
+
+- Add it to a person under **Settings > People**, or use it in automations like "when Ana's phone leaves".
+- Home Assistant's **History** and **Logbook** show when each one came and went.
+- If another integration already added a device with the same MAC address (a Shelly plug, a TV), Home Assistant puts the tracker on that device.
+- Naming a device adds its tracker straight away. Removing a device from **Known devices** in **Settings** removes its tracker.
+- Until the first scan after a restart finishes, a tracker is `home` if its device was seen within **Mark inactive after**. If a scan fails, the trackers are unavailable until the next successful scan.
+
+Unknown devices don't get a tracker. Name them to track them.
 
 ## New device alerts
 
@@ -118,7 +150,12 @@ Each phone then gets an alert like this the first time an unknown device appears
 > Espressif Inc. · 192.168.1.47
 > 24:0A:C4:12:34:56
 
-Tap **Name it** (on iPhone, long-press the alert first), type a name and send it. The device is added to **Known devices** and shows with its name straight away. Naming a device from the alert, from **Name a new device** or with the `network_scanner.name_device` action clears its alert from every phone; editing **Known devices** by hand doesn't. Tapping the alert itself opens Network Scanner in Home Assistant.
+If Home Assistant already has a device with that MAC address, its name comes first. The alert has two buttons (on iPhone, long-press the alert first):
+
+- **Name it**: type a name and send it. The device is added to **Known devices** and shows with its name straight away.
+- **Ignore**: the device is added to [Ignored devices](#ignoring-devices) and disappears from the lists.
+
+ Naming or ignoring a device from the alert, from **Name a new device** or with an action clears its alert from every phone; editing **Known devices** by hand doesn't. Tapping the alert itself opens Network Scanner in Home Assistant.
 
 The first scan after you install or update is remembered without alerts. Any unknown devices it finds are listed under **Name a new device**. A device that's away during that scan, such as a phone that's out or a laptop that's off, alerts once when it comes back.
 
@@ -155,6 +192,7 @@ Fired once per device, the first time an entry sees it, if it isn't in **Known d
 | `ip` | `192.168.1.47` |
 | `vendor` | `Espressif Inc.` |
 | `hostname` | empty if the device doesn't report one |
+| `manufacturer`, `model`, `ha_name` | from the Home Assistant device with the same MAC address, or `null` (added in 3.2) |
 
 ```yaml
 triggers:
@@ -168,13 +206,83 @@ actions:
         ({{ trigger.event.data.mac }})
 ```
 
+### Back and left events
+
+Network Scanner compares each scan with the previous one:
+
+- **`network_scanner_device_back`** fires when a device that was inactive is found again. `away` is how many seconds it was gone, counted from when it was last seen.
+- **`network_scanner_device_left`** fires when a device drops out of the active list, after **Mark inactive after**.
+
+Both fire for every device, named or not, except [ignored](#ignoring-devices) ones. Their fields:
+
+| Field | Example |
+|---|---|
+| `config_entry_id`, `entry_title`, `mac`, `ip`, `vendor`, `hostname` | as in the new-device event |
+| `name`, `type` | `Living room TV`, `TV`; `Unknown Device` if it isn't named |
+| `manufacturer`, `model`, `ha_name` | from the Home Assistant device with the same MAC address, or `null` |
+| `away` (back only) | `259200` |
+| `last_seen` | when it was last seen before this event |
+| `online_since` (left only) | when it had come online |
+
+```yaml
+triggers:
+  - trigger: event
+    event_type: network_scanner_device_left
+    event_data:
+      name: Brother Printer
+actions:
+  - action: notify.mobile_app_pixel_8
+    data:
+      message: The printer went offline
+```
+
+To get these on your phones without an automation, set **Configure > Settings > Alert when back after**. Phones picked for new-device alerts then get:
+
+> **Back on your network**
+> Living room TV, after 3 days
+> Samsung · tv.lan · 192.168.1.20
+
+Comparing needs a previous scan since Home Assistant started, so the first scan after a restart, a reload or saving Settings fires neither event. That avoids a burst of events after Home Assistant has been off for a while.
+
 ### Known limits
 
-- Phones set to use a rotating private Wi-Fi address appear as a new device each time their address changes.
+- Phones set to use a rotating private Wi-Fi address appear as a new device each time their address changes. Ignore their old addresses, or name the phone once its address settles.
 - An alert can arrive up to one scan interval after the device joins.
 - If two entries scan overlapping ranges, both alert for the same device.
 - Changing the IP range with **Reconfigure** alerts for every unknown device in the newly added addresses.
 - Only phones with the Home Assistant app can be picked for alerts. For other services, use the event.
+
+## Ignoring devices
+
+Ignored devices are hidden everywhere: from both lists and their counts, alerts, events, activity and **Name a new device**. Network Scanner still remembers them, so taking one off the list doesn't make it new again. A device that's also in **Known devices** is always shown.
+
+There are three ways to ignore a device:
+
+- **Ignore** on its new-device alert.
+- **Configure > Settings > Ignored devices**: one MAC address per line, optionally followed by `;` and a note, such as `aa:bb:cc:00:00:09;Guest phone`. Lines starting with `#` are skipped. Delete a line to stop ignoring the device.
+- The `network_scanner.ignore_device` action, with `mac` and an optional `config_entry_id`, chosen the same way as for [`name_device`](#the-network_scannername_device-action):
+
+  ```yaml
+  action: network_scanner.ignore_device
+  data:
+    mac: "24:0A:C4:12:34:56"
+  ```
+
+The alert button and the action take effect at once, and clear the device's alert from every phone.
+
+## Activity
+
+`sensor.network_scanner_last_activity` shows when something last happened. Its `entries` attribute lists the newest 50 things, newest first, kept across restarts:
+
+| Field | Example |
+|---|---|
+| `time` | `2026-12-10T08:15:02+00:00` |
+| `event` | `new` (first time seen), `back` or `left` |
+| `mac`, `ip` | the device's MAC address, and its IP address then |
+| `name`, `type`, `vendor`, `hostname` | as the device is named now |
+| `away` | seconds it was gone, for `back`; otherwise `null` |
+
+The same three events also appear in Home Assistant's **Logbook**, for example *Living room TV is back after 3 days (192.168.1.20)*. Entries of devices you ignore are left out.
 
 ## Displaying devices
 
@@ -270,13 +378,16 @@ columns:
 
 #### Compact layout for phones
 
-Wide tables get cramped on a phone. These versions stack the details inside each cell, so each table needs only three columns:
+Wide tables get cramped on a phone. These versions stack the details inside each cell, so each table needs only three columns, and add a search box:
 
 ```plaintext
-Device               IP             Details
-Brother Printer      192.168.1.10   Brother
-BC:14:14:F1:81:1B                   printer.lan
-                                    Online · 3 h
+Device                    IP             Details
+NEW Unknown Device        192.168.1.47   Espressif Inc.
+Living room light · 24:…                 ● Seen 12 min ago
+                                         ▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬
+Brother Printer (Printer) 192.168.1.10   Brother HL-L2350DW
+BC:14:14:F1:81:1B                        ● Online · 3 h · 2.35 ms
+                                         ▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬
 ```
 
 Active devices:
@@ -284,6 +395,7 @@ Active devices:
 ```yaml
 type: custom:flex-table-card
 title: Active devices
+enable_search: true
 entities:
   include: sensor.network_scanner_devices
 sort_by: ip+
@@ -295,18 +407,32 @@ columns:
   - name: Device
     data: devices
     modify: >-
-      '<b>' + x.name + '</b><br><small>' + x.mac + '</small>'
+      (x.first_seen && Date.now() - new Date(x.first_seen) < 864e5
+      ? '<span style="background:#29b6f6;color:#fff;border-radius:4px;padding:0 4px;font-size:10px">NEW</span> ' : '')
+      + '<b>' + x.name + '</b>'
+      + (x.type && x.type !== 'Unknown Device'
+      ? ' <span style="border:1px solid #ab47bc;color:#ab47bc;border-radius:8px;padding:0 6px;font-size:10px">' + x.type + '</span>' : '')
+      + '<br><small>' + (x.ha_name && x.name === 'Unknown Device' ? x.ha_name + ' · ' : '') + x.mac + '</small>'
   - name: IP
     data: devices
     modify: x.ip
   - name: Details
     data: devices
     modify: >-
-      x.vendor
+      ((ago, bar) =>
+      (x.manufacturer ? x.manufacturer + (x.model ? ' ' + x.model : '') : x.vendor)
       + (x.hostname ? '<br><small>' + x.hostname.replace(/</g, '&lt;') + '</small>' : '')
-      + '<br><small>'
-      + (x.online_since ? 'Online · ' + (m => m < 1 ? 'just now' : m < 60 ? m + ' min' : m < 1440 ? Math.floor(m / 60) + ' h' : Math.floor(m / 1440) + ' d')(Math.round((Date.now() - new Date(x.online_since)) / 60000)) : 'Online')
-      + '</small>'
+      + '<br><small style="color:' + (x.in_latest_scan === false ? '#ffa726' : '#66bb6a') + '">● '
+      + (x.in_latest_scan === false ? 'Seen ' + ago(x.last_seen) + ' ago'
+      : 'Online' + (x.online_since ? ' · ' + ago(x.online_since) : ''))
+      + (x.response_time != null ? ' · ' + x.response_time + ' ms' : '')
+      + '</small>' + bar(x.online_periods || []))
+      (t => (m => m < 1 ? 'just now' : m < 60 ? m + ' min' : m < 1440 ? Math.floor(m / 60) + ' h' : Math.floor(m / 1440) + ' d')(Math.round((Date.now() - new Date(t)) / 60000)),
+      p => (w => '<div style="position:relative;height:4px;margin-top:4px;border-radius:2px;background:#ef535055">'
+      + p.map(([a, b], i) => (s => (e => '<div style="position:absolute;top:0;bottom:0;left:' + s + '%;width:' + Math.max(e - s, 0.5) + '%;border-radius:2px;background:#66bb6a"></div>')
+      (i === p.length - 1 && x.status === 'active' ? 100 : Math.min(100, (new Date(b) - w) / 864000)))
+      (Math.max(0, (new Date(a) - w) / 864000))).join('')
+      + '</div>')(Date.now() - 864e5))
 ```
 
 Inactive devices:
@@ -314,30 +440,81 @@ Inactive devices:
 ```yaml
 type: custom:flex-table-card
 title: Inactive devices
+enable_search: true
 entities:
   include: sensor.network_scanner_inactive_devices
 columns:
   - name: Device
     data: devices
     modify: >-
-      '<b>' + x.name + '</b><br><small>' + x.mac + '</small>'
+      '<b>' + x.name + '</b>'
+      + (x.type ? ' <span style="border:1px solid #ab47bc;color:#ab47bc;border-radius:8px;padding:0 6px;font-size:10px">' + x.type + '</span>' : '')
+      + '<br><small>' + x.mac + '</small>'
   - name: IP
     data: devices
     modify: "x.ip || '—'"
   - name: Last seen
     data: devices
     modify: >-
-      (x.vendor ? x.vendor + '<br>' : '')
-      + '<small>'
+      ((bar) =>
+      (x.manufacturer || x.vendor ? (x.manufacturer || x.vendor) + '<br>' : '')
+      + '<small style="color:#ef5350">● '
       + (x.last_seen ? (m => m < 60 ? m + ' min ago' : m < 1440 ? Math.floor(m / 60) + ' h ago' : Math.floor(m / 1440) + ' d ago')(Math.round((Date.now() - new Date(x.last_seen)) / 60000)) : 'never')
-      + '</small>'
+      + '</small>' + bar(x.online_periods || []))
+      (p => (w => '<div style="position:relative;height:4px;margin-top:4px;border-radius:2px;background:#ef535055">'
+      + p.map(([a, b]) => (s => (e => '<div style="position:absolute;top:0;bottom:0;left:' + s + '%;width:' + Math.max(e - s, 0.5) + '%;border-radius:2px;background:#66bb6a"></div>')
+      (Math.min(100, (new Date(b) - w) / 864000)))
+      (Math.max(0, (new Date(a) - w) / 864000))).join('')
+      + '</div>')(Date.now() - 864e5))
 ```
 
-- **Sorting:** the hidden `ip` column pads each part of the address with zeros, so `192.168.1.9` sorts before `192.168.1.10`.
-- **Inactive order:** the inactive table has no `sort_by`, so it keeps the sensor's order, most recently seen first.
+- **NEW** marks devices first seen in the last 24 hours.
+- **Type pill:** the type you gave a device in **Known devices**, such as *Printer*.
+- **Status:** green "Online · 3 h" for devices the latest scan found; amber "Seen 12 min ago" for devices kept active by the grace period; red for inactive devices. Response times show after the status when nmap reports one.
+- **Brand:** the brand and model from Home Assistant's own device, if there is one with the same MAC address, otherwise nmap's vendor. An unknown device that Home Assistant knows shows its Home Assistant name above the MAC address.
+- **Uptime bar:** the last 24 hours, left to right; green while the device was active.
+- **Sorting:** the hidden `ip` column pads each part of the address with zeros, so `192.168.1.9` sorts before `192.168.1.10`. The inactive table has no `sort_by`, so it keeps the sensor's order, most recently seen first.
 - **Hostnames:** `.replace(/</g, '&lt;')` keeps an unusual hostname reported by a device from breaking the layout.
-- **Times** ("Online · 3 h", "2 h ago"): they refresh when the sensors update, which is at each scan.
+- **Times and bars** refresh when the sensors update, which is at each scan.
 - **Inactive IP column:** it shows the last address seen, or "—" for a device that has never been seen.
+
+### Activity card
+
+```yaml
+type: markdown
+title: Activity
+content: |
+  {% for e in (state_attr('sensor.network_scanner_last_activity', 'entries') or [])[:15] -%}
+  - **{{ e.name if e.name != 'Unknown Device' else (e.vendor or e.mac) }}** {{ {'new': 'joined for the first time', 'back': 'is back', 'left': 'left'}[e.event] }}
+    {%- if e.event == 'back' %} after {{ (e.away // 86400) ~ ' d' if e.away >= 86400 else (e.away // 3600) ~ ' h' if e.away >= 3600 else (e.away // 60) ~ ' min' }}{% endif %} · {{ time_since(as_datetime(e.time)) }} ago
+  {% else -%}
+  Nothing yet.
+  {% endfor %}
+```
+
+It shows, for example, *Living room TV is back after 3 d · 5 minutes ago*. The [Logbook card](https://www.home-assistant.io/dashboards/logbook/) shows the trackers' comings and goings too.
+
+### Presence history
+
+Home Assistant's [History graph card](https://www.home-assistant.io/dashboards/history-graph/) draws a timeline of when each named device was home:
+
+```yaml
+type: history-graph
+title: On the network
+hours_to_show: 24
+entities:
+  - device_tracker.brother_printer
+```
+
+## Upgrading to 3.2
+
+Nothing needs changing. What's new after updating:
+
+- **A device tracker for each device in Known devices**, enabled and named after the device. Remove them by removing the device from **Known devices**.
+- **`sensor.network_scanner_last_activity`**, empty until something happens.
+- **New fields on every device** ([listed here](#device-fields)). Existing fields are unchanged, so dashboard cards keep working. The 24-hour history starts at the update, so `online_periods` and `uptime` cover less than a day at first.
+- **The new-device event and alert** also carry the matching Home Assistant device's details, and the alert has an **Ignore** button.
+- **Two new settings**, **Ignored devices** and **Alert when back after**, both empty or off until you set them.
 
 ## Upgrading to 3.0
 
@@ -381,6 +558,9 @@ What carries over:
 - **The integration fails to set up with "nmap isn't installed"**: install nmap on the Home Assistant host.
 - **Can't find the settings**: they're on the integration's page, not the device page. See [Where are the settings?](#changing-settings)
 - **No alert for a new device**: check that your phone is picked under **Configure > Settings > Send new-device alerts to**, and that notifications are allowed for the Home Assistant app. Each device alerts only the first time it's seen, never for devices found by the first scan after installing or updating, and never for devices already in **Known devices**. Alerts arrive after the next scan, so press **Scan now** to check straight away.
+- **No back alert**: **Alert when back after** is 0 (off) until you set it, and back alerts go to the phones picked for new-device alerts. A device must have been inactive, and away at least that long. The first scan after a restart, a reload or saving Settings never sends one.
+- **A device tracker is missing**: only devices in **Known devices** get one. Name the device, from its alert or **Configure > Name a new device**.
+- **A device you ignored still shows**: it's also in **Known devices**, which always wins. Remove it from there.
 - **A device shows inactive while it's on**: it isn't answering scans, which phones with their Wi-Fi asleep often do. Raise **Configure > Settings > Mark inactive after**, and keep it longer than the scan interval.
 - **Scans take a long time**: scan a smaller range, or add `-T4 --host-timeout 5s` under **Configure > Settings > Extra nmap arguments**.
 - For anything else, download diagnostics from the integration's entry and attach them to an [issue](https://github.com/parvez/network_scanner/issues).
