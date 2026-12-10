@@ -11,15 +11,24 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.util import slugify
 
-from .const import CONF_NOTIFY_DEVICES, EVENT_NEW_DEVICE
+from .const import (
+    CONF_BACK_ALERT_AFTER,
+    CONF_NOTIFY_DEVICES,
+    DEFAULT_BACK_ALERT_AFTER,
+    EVENT_DEVICE_BACK,
+    EVENT_NEW_DEVICE,
+    UNKNOWN_DEVICE,
+)
 from .coordinator import NetworkScannerConfigEntry
 from .scanner import normalize_mac
 
 _LOGGER = logging.getLogger(__name__)
 
 NOTIFICATION_TITLE = "New device on your network"
+BACK_TITLE = "Back on your network"
 INTEGRATION_PAGE = "/config/integrations/integration/network_scanner"
 ACTION_PREFIX = "NETWORK_SCANNER_NAME_"
+IGNORE_PREFIX = "NETWORK_SCANNER_IGNORE_"
 # Fired by the Home Assistant app when a notification action is used.
 NOTIFY_ACTION_EVENT = "mobile_app_notification_action"
 
@@ -35,26 +44,56 @@ def alert_tag(entry_id: str, mac: str) -> str:
     return f"network_scanner_{entry_id}_{mac.replace(':', '')}"
 
 
+def back_alert_tag(entry_id: str, mac: str) -> str:
+    """Return the tag of a device's back-after-a-while alert (63 bytes at most)."""
+    return f"{alert_tag(entry_id, mac)}_b"
+
+
 def action_id(entry_id: str, mac: str) -> str:
     """Return the Name it action ID for a device's alert."""
     return f"{ACTION_PREFIX}{entry_id}_{mac.replace(':', '')}"
 
 
-def parse_action_id(action: object) -> tuple[str, str] | None:
-    """Return the entry ID and MAC in a Name it action ID, or None if it isn't one."""
-    if not isinstance(action, str) or not action.startswith(ACTION_PREFIX):
+def ignore_action_id(entry_id: str, mac: str) -> str:
+    """Return the Ignore action ID for a device's alert."""
+    return f"{IGNORE_PREFIX}{entry_id}_{mac.replace(':', '')}"
+
+
+def _parse(prefix: str, action: object) -> tuple[str, str] | None:
+    if not isinstance(action, str) or not action.startswith(prefix):
         return None
-    entry_id, separator, mac_digits = action.removeprefix(ACTION_PREFIX).rpartition("_")
+    entry_id, separator, mac_digits = action.removeprefix(prefix).rpartition("_")
     mac = normalize_mac(mac_digits)
     if not separator or not entry_id or mac is None:
         return None
     return entry_id, mac
 
 
+def parse_action_id(action: object) -> tuple[str, str] | None:
+    """Return the entry ID and MAC in a Name it action ID, or None if it isn't one."""
+    return _parse(ACTION_PREFIX, action)
+
+
+def parse_ignore_action_id(action: object) -> tuple[str, str] | None:
+    """Return the entry ID and MAC in an Ignore action ID, or None if it isn't one."""
+    return _parse(IGNORE_PREFIX, action)
+
+
 def alert_message(data: Mapping[str, Any]) -> str:
-    """Return the alert text: vendor, hostname and IP, then the MAC."""
-    parts = [data["vendor"], data["hostname"], data["ip"]]
+    """Return the alert text: Home Assistant's name, vendor, hostname, IP; the MAC."""
+    parts = [data.get("ha_name"), data["vendor"], data["hostname"], data["ip"]]
     return " · ".join(part for part in parts if part) + "\n" + data["mac"]
+
+
+def back_message(data: Mapping[str, Any]) -> str:
+    """Return the back alert text: who, after how long; vendor, hostname and IP."""
+    name = data["name"]
+    if name == UNKNOWN_DEVICE:
+        name = data.get("ha_name") or data["vendor"] or data["mac"]
+    details = [data["vendor"], data["hostname"], data["ip"]]
+    return f"{name}, after {format_duration(data['away'])}\n" + " · ".join(
+        part for part in details if part
+    )
 
 
 def format_duration(seconds: int) -> str:
@@ -138,8 +177,34 @@ async def async_send_alerts(
                         "behavior": "textInput",
                         "textInputButtonTitle": "Save",
                         "textInputPlaceholder": "Device name",
-                    }
+                    },
+                    {
+                        "action": ignore_action_id(entry.entry_id, mac),
+                        "title": "Ignore",
+                    },
                 ],
+            },
+        },
+    )
+
+
+async def async_send_back_alert(
+    hass: HomeAssistant, entry: NetworkScannerConfigEntry, data: Mapping[str, Any]
+) -> None:
+    """Tell the chosen phones a device is back, if it was away long enough."""
+    threshold = int(entry.options.get(CONF_BACK_ALERT_AFTER, DEFAULT_BACK_ALERT_AFTER))
+    if threshold <= 0 or data["away"] < threshold:
+        return
+    await _async_notify_phones(
+        hass,
+        entry,
+        {
+            "title": BACK_TITLE,
+            "message": back_message(data),
+            "data": {
+                "tag": back_alert_tag(entry.entry_id, data["mac"]),
+                "url": INTEGRATION_PAGE,
+                "clickAction": INTEGRATION_PAGE,
             },
         },
     )
@@ -163,7 +228,10 @@ async def async_clear_alerts(
 def async_listen_for_new_devices(
     hass: HomeAssistant, entry: NetworkScannerConfigEntry
 ) -> CALLBACK_TYPE:
-    """Send alerts for this entry's new devices; return the unsubscribe callback."""
+    """Send alerts for this entry's new and returning devices.
+
+    Returns the callback that stops listening.
+    """
 
     @callback
     def _is_this_entry(event_data: Mapping[str, Any]) -> bool:
@@ -172,6 +240,21 @@ def async_listen_for_new_devices(
     async def _async_new_device(event: Event) -> None:
         await async_send_alerts(hass, entry, event.data)
 
-    return hass.bus.async_listen(
-        EVENT_NEW_DEVICE, _async_new_device, event_filter=_is_this_entry
-    )
+    async def _async_device_back(event: Event) -> None:
+        await async_send_back_alert(hass, entry, event.data)
+
+    unsubscribers = [
+        hass.bus.async_listen(
+            EVENT_NEW_DEVICE, _async_new_device, event_filter=_is_this_entry
+        ),
+        hass.bus.async_listen(
+            EVENT_DEVICE_BACK, _async_device_back, event_filter=_is_this_entry
+        ),
+    ]
+
+    @callback
+    def _unsubscribe() -> None:
+        for unsubscribe in unsubscribers:
+            unsubscribe()
+
+    return _unsubscribe

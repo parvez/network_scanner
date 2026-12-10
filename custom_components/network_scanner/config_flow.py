@@ -386,7 +386,9 @@ class NetworkScannerOptionsFlow(OptionsFlowWithReload):
         if entry.state is not ConfigEntryState.LOADED:
             return self.async_abort(reason="no_unknown_devices")
         coordinator = entry.runtime_data
-        unknown = coordinator.memory.unknown_devices(coordinator.known_devices)
+        unknown = coordinator.memory.unknown_devices(
+            coordinator.known_devices.keys() | coordinator.ignored
+        )
         if not unknown:
             return self.async_abort(reason="no_unknown_devices")
 

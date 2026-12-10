@@ -440,6 +440,11 @@ class NetworkScannerCoordinator(DataUpdateCoordinator[ScanResult]):
             "type": device_type,
             "vendor": device["vendor"],
             "hostname": device["hostname"],
+            **{
+                key: value
+                for key, value in recognize(self.hass, device["mac"]).items()
+                if key != "kind"
+            },
         }
 
     def activity_entries(self) -> list[dict[str, Any]]:
