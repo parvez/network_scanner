@@ -7,12 +7,12 @@ from typing import Any
 from homeassistant.components.diagnostics import async_redact_data
 from homeassistant.core import HomeAssistant
 
-from .const import CONF_DEVICES
+from .const import CONF_DEVICES, CONF_IGNORED_DEVICES
 from .coordinator import NetworkScannerConfigEntry
 
 # Device names and MAC addresses identify people's devices; IPs and vendors
 # are kept because they're what's needed to debug a scan.
-TO_REDACT = {CONF_DEVICES, "mac", "name", "hostname"}
+TO_REDACT = {CONF_DEVICES, CONF_IGNORED_DEVICES, "mac", "name", "hostname", "ha_name"}
 
 
 async def async_get_config_entry_diagnostics(
@@ -31,6 +31,13 @@ async def async_get_config_entry_diagnostics(
         "known_devices": len(coordinator.known_devices),
         "remembered_devices": len(coordinator.memory),
         "inactive_devices": len(coordinator.data.inactive) if coordinator.data else 0,
+        "ignored_devices": len(coordinator.ignored),
+        "activity_entries": len(coordinator.memory.activity),
+        "history_since": (
+            coordinator.memory.history_since.isoformat()
+            if coordinator.memory.history_since
+            else None
+        ),
         "last_update_success": coordinator.last_update_success,
         "last_exception": repr(coordinator.last_exception)
         if coordinator.last_exception

@@ -18,6 +18,9 @@ from custom_components.network_scanner.const import (
     CONF_IGNORED_DEVICES,
     EVENT_NEW_DEVICE,
 )
+from custom_components.network_scanner.diagnostics import (
+    async_get_config_entry_diagnostics,
+)
 
 from .conftest import (
     DEFAULT_HOSTS,
@@ -219,3 +222,20 @@ async def test_ignored_device_fires_no_new_device_event(
     await rescan(hass, config_entry)
     assert events == []
     assert NEW_MAC not in {d["mac"] for d in active(hass)}
+
+
+async def test_diagnostics_hide_ignored_and_ha_names(
+    hass: HomeAssistant, fake_nmap: FakeNmap, config_entry: MockConfigEntry
+) -> None:
+    """Diagnostics count ignored devices and activity but redact their details."""
+    add_registry_device(hass, PRINTER)
+    await setup_with_options(hass, config_entry, **{CONF_IGNORED_DEVICES: PHONE})
+    diagnostics = await async_get_config_entry_diagnostics(hass, config_entry)
+    assert diagnostics["entry"]["options"][CONF_IGNORED_DEVICES] == "**REDACTED**"
+    assert diagnostics["ignored_devices"] == 1
+    assert diagnostics["activity_entries"] == 0
+    assert diagnostics["history_since"] is not None
+    printer = next(
+        d for d in diagnostics["last_scan"]["devices"] if d["type"] == "Printer"
+    )
+    assert printer["ha_name"] == "**REDACTED**"
