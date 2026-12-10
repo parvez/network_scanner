@@ -153,6 +153,20 @@
           "description": "Optional. The Network Scanner entry to update. By default, every entry that has seen this device."
         }
       }
+    },
+    "ignore_device": {
+      "name": "Ignore device",
+      "description": "Adds a device to Ignored devices, so it's hidden from the device lists, alerts, events and activity. Devices in Known devices are always shown.",
+      "fields": {
+        "mac": {
+          "name": "MAC address",
+          "description": "The device's MAC address, in any common notation."
+        },
+        "config_entry_id": {
+          "name": "Network",
+          "description": "Optional. The Network Scanner entry to update. By default, every entry that has seen this device."
+        }
+      }
     }
   }
 }

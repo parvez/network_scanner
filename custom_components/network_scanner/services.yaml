@@ -15,3 +15,16 @@ name_device:
       selector:
         config_entry:
           integration: network_scanner
+
+ignore_device:
+  fields:
+    mac:
+      required: true
+      example: "24:0A:C4:12:34:56"
+      selector:
+        text:
+    config_entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: network_scanner

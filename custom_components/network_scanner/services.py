@@ -13,16 +13,25 @@ from .const import (
     ATTR_MAC,
     ATTR_NAME,
     DOMAIN,
+    SERVICE_IGNORE_DEVICE,
     SERVICE_NAME_DEVICE,
 )
 from .coordinator import NetworkScannerConfigEntry
-from .naming import async_name_device
+from .naming import async_ignore_device, async_name_device
 from .scanner import normalize_mac, validate_device_name
 
 NAME_DEVICE_SCHEMA = vol.Schema(
     {
         vol.Required(ATTR_MAC): cv.string,
         vol.Required(ATTR_NAME): cv.string,
+        vol.Optional(ATTR_CONFIG_ENTRY_ID): cv.string,
+    }
+)
+
+
+IGNORE_DEVICE_SCHEMA = vol.Schema(
+    {
+        vol.Required(ATTR_MAC): cv.string,
         vol.Optional(ATTR_CONFIG_ENTRY_ID): cv.string,
     }
 )
@@ -38,7 +47,7 @@ def _target_entries(
     """Return the entries to name the device in.
 
     The given entry; otherwise every entry that has seen the device; otherwise
-    the only entry.
+    the only entry. Used to name and to ignore devices.
     """
     loaded: list[NetworkScannerConfigEntry] = hass.config_entries.async_loaded_entries(
         DOMAIN
@@ -68,4 +77,17 @@ def async_setup_services(hass: HomeAssistant) -> None:
 
     hass.services.async_register(
         DOMAIN, SERVICE_NAME_DEVICE, _async_name_device, schema=NAME_DEVICE_SCHEMA
+    )
+
+    async def _async_ignore_device(call: ServiceCall) -> None:
+        if (mac := normalize_mac(call.data[ATTR_MAC])) is None:
+            raise _error("invalid_mac")
+        for entry in _target_entries(hass, mac, call.data.get(ATTR_CONFIG_ENTRY_ID)):
+            await async_ignore_device(hass, entry, mac)
+
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_IGNORE_DEVICE,
+        _async_ignore_device,
+        schema=IGNORE_DEVICE_SCHEMA,
     )

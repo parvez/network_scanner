@@ -85,6 +85,9 @@ async def test_back_event_after_inactive(
             "type": "Printer",
             "vendor": "Brother",
             "hostname": "",
+            "manufacturer": None,
+            "model": None,
+            "ha_name": None,
             "away": 61 * 60,
             "last_seen": iso(start),
         }
@@ -116,6 +119,9 @@ async def test_left_event(
             "type": "Printer",
             "vendor": "Brother",
             "hostname": "",
+            "manufacturer": None,
+            "model": None,
+            "ha_name": None,
             "last_seen": iso(start),
             "online_since": iso(start),
         }
