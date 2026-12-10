@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from pathlib import Path
+import threading
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import patch
 
@@ -35,17 +37,13 @@ from .test_presence import active, setup_with_options
 HA_MAC = "DC:A6:32:01:02:03"
 
 
-def adapter(name: str, address: str) -> dict[str, Any]:
-    """Return a network adapter as Home Assistant's network integration lists it."""
-    return {
-        "name": name,
-        "index": 1,
-        "enabled": True,
-        "auto": True,
-        "default": True,
-        "ipv4": [{"address": address, "network_prefix": 24}],
-        "ipv6": [],
-    }
+def adapter(name: str, *addresses: str) -> SimpleNamespace:
+    """Return a network adapter as ifaddr lists it (IPv6 addresses are tuples)."""
+    return SimpleNamespace(
+        name=name,
+        ips=[SimpleNamespace(ip=address) for address in addresses]
+        + [SimpleNamespace(ip=("fe80::1", 0, 2))],
+    )
 
 
 def test_read_interface_macs(tmp_path: Path) -> None:
@@ -61,26 +59,61 @@ def test_read_interface_macs(tmp_path: Path) -> None:
 
 
 async def test_own_addresses_from_adapters(hass: HomeAssistant, tmp_path: Path) -> None:
-    """Each of Home Assistant's IPv4 addresses maps to its interface's MAC."""
+    """Each of Home Assistant's IPv4 addresses maps to its interface's MAC.
+
+    Adapters are read at every call, so a changed address is picked up.
+    """
     (tmp_path / "eth0").mkdir()
     (tmp_path / "eth0" / "address").write_text("dc:a6:32:01:02:03\n")
     with (
         patch(
-            "custom_components.network_scanner.own_device.network.async_get_adapters",
-            return_value=[adapter("eth0", "192.168.1.2"), adapter("lo", "127.0.0.1")],
+            "custom_components.network_scanner.own_device.ifaddr.get_adapters",
+            side_effect=[
+                [adapter("eth0", "192.168.1.2"), adapter("lo", "127.0.0.1")],
+                [adapter("eth0", "192.168.1.3")],
+            ],
         ),
         patch("custom_components.network_scanner.own_device.SYS_CLASS_NET", tmp_path),
     ):
         assert await async_own_addresses(hass) == {"192.168.1.2": HA_MAC}
+        assert await async_own_addresses(hass) == {"192.168.1.3": HA_MAC}
+
+
+def test_labelled_address_uses_its_interface(tmp_path: Path) -> None:
+    """A labelled address like eth0:1 has the MAC of eth0."""
+    (tmp_path / "eth0").mkdir()
+    (tmp_path / "eth0" / "address").write_text("dc:a6:32:01:02:03\n")
+    assert read_interface_macs({"eth0:1"}, tmp_path) == {"eth0:1": HA_MAC}
 
 
 async def test_own_addresses_survive_errors(hass: HomeAssistant) -> None:
     """If the adapters can't be read, there's simply no own machine."""
     with patch(
-        "custom_components.network_scanner.own_device.network.async_get_adapters",
+        "custom_components.network_scanner.own_device.ifaddr.get_adapters",
         side_effect=OSError("no"),
     ):
         assert await async_own_addresses(hass) == {}
+
+
+async def test_own_machine_known_before_first_scan(
+    hass: HomeAssistant,
+    fake_nmap: FakeNmap,
+    config_entry: MockConfigEntry,
+    own_addresses: dict[str, str],
+) -> None:
+    """Right after a restart, Home Assistant's machine isn't offered to name."""
+    own_addresses["192.168.1.2"] = HA_MAC
+    await setup_entry(hass, config_entry)
+    fake_nmap.release = threading.Event()
+    await hass.config_entries.async_reload(config_entry.entry_id)
+    await hass.async_block_till_done()
+    assert config_entry.runtime_data.data is None
+    result = await open_step(hass, config_entry, "name_device")
+    offered = {option["value"] for option in selector_options(result, "device")}
+    assert HA_MAC not in offered
+    assert offered
+    fake_nmap.release.set()
+    await hass.async_block_till_done(wait_background_tasks=True)
 
 
 async def test_own_machine_listed(

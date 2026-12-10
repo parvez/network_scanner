@@ -34,9 +34,6 @@ TRACKER = "device_tracker.brother_printer"
 # From Home Assistant 2026.8 a device belongs to one integration, and a tracker
 # gets a Network Scanner device of its own instead of joining another's.
 SINGLE_ENTRY_DEVICES = (MAJOR_VERSION, MINOR_VERSION) >= (2026, 8)
-# From 2026.12 that device uses the name the tracker gives it; before, its
-# hostname or MAC address.
-TRACKER_NAMES_DEVICE = (MAJOR_VERSION, MINOR_VERSION) >= (2026, 12)
 
 
 def trackers(hass: HomeAssistant, entry: MockConfigEntry) -> list[er.RegistryEntry]:
@@ -335,10 +332,22 @@ async def test_tracker_attaches_to_registry_device(
         own = dr.async_get(hass).async_get(entity.device_id)
         assert own.id != device.id
         assert own.config_entry_id == config_entry.entry_id
-        assert own.name == ("Brother Printer" if TRACKER_NAMES_DEVICE else PRINTER)
+        assert own.name == "Brother Printer"
     else:
         assert entity.device_id == device.id
     assert hass.states.get(TRACKER).attributes["friendly_name"] == "Brother Printer"
+
+    await hass.services.async_call(
+        DOMAIN, "name_device", {"mac": PRINTER, "name": "Office printer"}, blocking=True
+    )
+    await hass.async_block_till_done()
+    assert hass.states.get(TRACKER).attributes["friendly_name"] == "Office printer"
+    renamed = dr.async_get(hass).async_get(entity.device_id)
+    if SINGLE_ENTRY_DEVICES:
+        assert renamed.name == "Office printer"
+    else:
+        # Another integration's device keeps its own name.
+        assert renamed.name == "shellyplus1pm-a8032ab12345"
 
 
 async def test_tracker_follows_rescan_after_naming(

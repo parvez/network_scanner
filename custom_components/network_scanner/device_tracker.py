@@ -134,11 +134,42 @@ class NetworkScannerTracker(
             return False
         return self.coordinator.data is not None or not self._unsure
 
+    async def async_added_to_hass(self) -> None:
+        """Name the tracker's own device once Home Assistant has created it."""
+        await super().async_added_to_hass()
+        self._async_name_own_device()
+
     @callback
     def _handle_coordinator_update(self) -> None:
         """Follow the latest lists and names."""
         self._follow_lists()
+        self._async_name_own_device()
         super()._handle_coordinator_update()
+
+    @callback
+    def _async_name_own_device(self) -> None:
+        """Give the tracker's own device the Known devices name.
+
+        From Home Assistant 2026.8 a tracker can have a device of its own, which
+        Home Assistant names after the hostname or MAC address until 2026.12,
+        and shows before the tracker's name. Another integration's device
+        (before 2026.8) is never renamed.
+        """
+        if (
+            self.registry_entry is None
+            or self.registry_entry.device_id is None
+            or (known := self.coordinator.known_devices.get(self._mac)) is None
+        ):
+            return
+        devices = dr.async_get(self.hass)
+        device = devices.async_get(self.registry_entry.device_id)
+        if (
+            device is not None
+            and getattr(device, "config_entry_id", None)
+            == self.coordinator.config_entry.entry_id
+            and device.name != known.name
+        ):
+            devices.async_update_device(device.id, name=known.name)
 
     def _follow_lists(self) -> None:
         """Take the name, state and addresses from the lists (or, before the
