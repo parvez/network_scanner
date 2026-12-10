@@ -14,6 +14,7 @@ import re
 import shlex
 import string
 import threading
+from xml.etree import ElementTree
 
 import nmap
 
@@ -73,6 +74,39 @@ class ScannedHost:
     mac: str | None
     vendor: str | None
     hostname: str | None
+    # Round-trip time nmap measured, in milliseconds.
+    response_time: float | None = None
+
+
+def parse_response_times(xml: str | bytes) -> dict[str, float]:
+    """Return the round-trip time nmap measured for each IPv4 address, in ms.
+
+    python-nmap drops the ``<times srtt="…">`` element (microseconds) of its
+    XML output, so it's read here. Hosts without a measurement are left out;
+    output that isn't valid XML gives an empty result.
+    """
+    try:
+        root = ElementTree.fromstring(xml)
+    except ElementTree.ParseError:
+        return {}
+    times: dict[str, float] = {}
+    for host_element in root.iter("host"):
+        address = next(
+            (
+                element.get("addr")
+                for element in host_element.iter("address")
+                if element.get("addrtype") == "ipv4"
+            ),
+            None,
+        )
+        srtt = host_element.find("times")
+        try:
+            microseconds = int(srtt.get("srtt", "")) if srtt is not None else -1
+        except ValueError:
+            continue
+        if address and microseconds > 0:
+            times[address] = round(microseconds / 1000, 2)
+    return times
 
 
 def normalize_mac(value: str) -> str | None:
@@ -110,6 +144,42 @@ def parse_device_list(text: str) -> tuple[dict[str, KnownDevice], list[int]]:
             name=parts[1], type=parts[2] if len(parts) > 2 else ""
         )
     return devices, bad_lines
+
+
+def parse_ignored_list(text: str) -> tuple[set[str], list[int]]:
+    """Parse the ignored devices: one MAC per line, optionally ``mac;note``.
+
+    Blank lines and lines starting with ``#`` are skipped. Returns the
+    normalized MACs and the 1-based numbers of lines that aren't a valid MAC.
+    """
+    macs: set[str] = set()
+    bad_lines: list[int] = []
+    for number, raw_line in enumerate(text.splitlines(), start=1):
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if (mac := normalize_mac(line.split(";")[0].strip())) is None:
+            bad_lines.append(number)
+            continue
+        macs.add(mac)
+    return macs, bad_lines
+
+
+def add_ignored(text: str, mac: str) -> str:
+    """Return the ignored list with ``mac`` (normalized) added, if it's missing."""
+    if mac in parse_ignored_list(text)[0]:
+        return text
+    if text and not text.endswith(("\n", "\r")):
+        text += "\n"
+    return f"{text}{mac}"
+
+
+def merge_ignored(edited: str, shown: str, current: str) -> str:
+    """Return a form's edited ignored list plus MACs ignored since it was shown."""
+    added = parse_ignored_list(current)[0] - parse_ignored_list(shown)[0]
+    for mac in sorted(added):
+        edited = add_ignored(edited, mac)
+    return edited
 
 
 def validate_device_name(name: str) -> str | None:
@@ -317,6 +387,7 @@ class NmapScanner:
             self._nmap.scan(
                 hosts=self._targets, arguments=self._arguments, timeout=SCAN_TIMEOUT
             )
+            response_times = parse_response_times(self._nmap.get_nmap_last_output())
             hosts: list[ScannedHost] = []
             for address in self._nmap.all_hosts():
                 result = self._nmap[address]
@@ -340,6 +411,7 @@ class NmapScanner:
                         mac=mac,
                         vendor=vendor,
                         hostname=result.hostname() or None,
+                        response_time=response_times.get(ip),
                     )
                 )
         hosts.sort(key=_ip_sort_key)

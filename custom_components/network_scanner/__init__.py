@@ -21,6 +21,7 @@ from .alerts import async_listen_for_new_devices
 from .const import (
     CONF_DEVICES,
     CONF_EXTRA_ARGUMENTS,
+    CONF_IGNORED_DEVICES,
     CONF_IP_RANGE,
     DEFAULT_OPTIONS,
     DOMAIN,
@@ -38,6 +39,7 @@ from .scanner import (
     NmapScanner,
     parse_device_list,
     parse_extra_arguments,
+    parse_ignored_list,
     parse_targets,
     range_unique_id,
 )
@@ -45,7 +47,7 @@ from .services import async_setup_services
 
 _LOGGER = logging.getLogger(__name__)
 
-PLATFORMS: list[Platform] = [Platform.BUTTON, Platform.SENSOR]
+PLATFORMS: list[Platform] = [Platform.BUTTON, Platform.DEVICE_TRACKER, Platform.SENSOR]
 
 # Configuration is UI-only since 2.0.0. A leftover `network_scanner:` block in
 # configuration.yaml makes Home Assistant show a notice instead of being ignored
@@ -95,10 +97,22 @@ async def async_setup_entry(
             entry.title,
         )
 
+    ignored, bad_ignored_lines = parse_ignored_list(
+        entry.options.get(CONF_IGNORED_DEVICES, "")
+    )
+    if bad_ignored_lines:
+        _LOGGER.warning(
+            "Ignoring ignored-device lines %s for %s; expected a MAC address",
+            ", ".join(str(line) for line in bad_ignored_lines),
+            entry.title,
+        )
+
     memory = DeviceMemory(hass, entry.entry_id)
     await memory.async_load()
 
-    coordinator = NetworkScannerCoordinator(hass, entry, scanner, known_devices, memory)
+    coordinator = NetworkScannerCoordinator(
+        hass, entry, scanner, known_devices, memory, ignored
+    )
     entry.runtime_data = coordinator
     entry.async_on_unload(async_listen_for_new_devices(hass, entry))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)

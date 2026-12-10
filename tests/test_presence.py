@@ -110,6 +110,15 @@ async def test_named_device_goes_inactive_after_grace(
             "status": "inactive",
             "last_seen": first.isoformat(timespec="seconds"),
             "online_since": None,
+            "first_seen": first.isoformat(timespec="seconds"),
+            "in_latest_scan": False,
+            "response_time": None,
+            "manufacturer": None,
+            "model": None,
+            "ha_name": None,
+            "kind": None,
+            "online_periods": [[first.isoformat(timespec="seconds")] * 2],
+            "uptime": 0.0,
         }
     ]
 

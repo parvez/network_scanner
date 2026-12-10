@@ -14,9 +14,11 @@ from homeassistant.util import dt as dt_util
 from .const import (
     DEFAULT_INACTIVE_AFTER,
     DOMAIN,
+    MAX_ACTIVITY,
     MAX_NAMEABLE_DEVICES,
     STORAGE_SAVE_DELAY,
     STORAGE_VERSION,
+    UPTIME_WINDOW,
 )
 
 
@@ -28,10 +30,27 @@ class _StoredDevice(TypedDict):
     last_seen: str
     # Missing in memories saved before 3.1.0.
     online_since: NotRequired[str]
+    # Earlier online periods [start, end] from the last 24 hours. Missing in
+    # memories saved before 3.2.0.
+    periods: NotRequired[list[list[str]]]
+
+
+class ActivityEntry(TypedDict):
+    """Something that happened to a device: it was new, came back or left."""
+
+    time: str
+    event: str
+    mac: str
+    ip: str
+    # Seconds since it was last seen, for devices that came back.
+    away: int | None
 
 
 class _StoredData(TypedDict):
     devices: dict[str, _StoredDevice]
+    # When the memory started keeping online periods (3.2.0 or later).
+    history_since: NotRequired[str]
+    activity: NotRequired[list[ActivityEntry]]
 
 
 @dataclass(frozen=True, slots=True)
@@ -46,6 +65,8 @@ class RememberedDevice:
     last_seen: datetime
     # When it last came online; None until a scan after 3.1.0 has seen it.
     online_since: datetime | None
+    # Earlier online periods from the last 24 hours, oldest first.
+    periods: tuple[tuple[datetime, datetime], ...] = ()
 
 
 def _store(hass: HomeAssistant, entry_id: str) -> Store[_StoredData]:
@@ -65,6 +86,8 @@ class DeviceMemory:
         """Initialize the memory."""
         self._store = _store(hass, entry_id)
         self._devices: dict[str, _StoredDevice] = {}
+        self._history_since: str | None = None
+        self._activity: list[ActivityEntry] = []
         self._seeded = False
         self._closed = False
 
@@ -73,6 +96,8 @@ class DeviceMemory:
         data = await self._store.async_load()
         if data is not None and data["devices"]:
             self._devices = dict(data["devices"])
+            self._history_since = data.get("history_since")
+            self._activity = list(data.get("activity", []))
             self._seeded = True
 
     def record(
@@ -87,6 +112,8 @@ class DeviceMemory:
         A device's online_since restarts when it's new, or was already inactive
         at ``previous_scan`` (unseen for longer than ``inactive_after`` by
         then). Without a previous scan (just started), ``now`` is used instead.
+        When it restarts, the period that ended at the device's previous
+        last_seen is kept, for the 24-hour online history.
 
         Returns nothing until the memory is seeded by a scan with devices, and
         nothing once the memory is closed.
@@ -94,6 +121,8 @@ class DeviceMemory:
         if not devices or self._closed:
             return []
         seen_at = now.isoformat()
+        if self._history_since is None:
+            self._history_since = seen_at
         new: list[str] = []
         for device in devices:
             mac = device["mac"]
@@ -101,13 +130,15 @@ class DeviceMemory:
             if previous is None:
                 new.append(mac)
             online_since = seen_at
-            if (
-                previous is not None
-                and "online_since" in previous
-                and _parse(previous["last_seen"])
-                >= (previous_scan or now) - inactive_after
-            ):
-                online_since = previous["online_since"]
+            periods = list(previous.get("periods", [])) if previous else []
+            if previous is not None and "online_since" in previous:
+                if (
+                    _parse(previous["last_seen"])
+                    >= (previous_scan or now) - inactive_after
+                ):
+                    online_since = previous["online_since"]
+                else:
+                    periods.append([previous["online_since"], previous["last_seen"]])
             self._devices[mac] = {
                 "ip": device["ip"],
                 "vendor": device["vendor"],
@@ -115,6 +146,11 @@ class DeviceMemory:
                 "first_seen": previous["first_seen"] if previous else seen_at,
                 "last_seen": seen_at,
                 "online_since": online_since,
+                "periods": [
+                    period
+                    for period in periods
+                    if _parse(period[1]) >= now - UPTIME_WINDOW
+                ],
             }
         self._cap_times(now)
         self._store.async_delay_save(self._data, STORAGE_SAVE_DELAY)
@@ -130,10 +166,39 @@ class DeviceMemory:
         otherwise look recently seen until real time caught up.
         """
         seen_at = now.isoformat()
+
+        def capped(value: str) -> str:
+            return seen_at if _parse(value) > now else value
+
         for stored in self._devices.values():
             for key in ("first_seen", "last_seen", "online_since"):
-                if key in stored and _parse(stored[key]) > now:
-                    stored[key] = seen_at
+                if key in stored:
+                    stored[key] = capped(stored[key])  # type: ignore[literal-required]
+            if "periods" in stored:
+                stored["periods"] = [
+                    [capped(start), capped(end)] for start, end in stored["periods"]
+                ]
+        for entry in self._activity:
+            entry["time"] = capped(entry["time"])
+        if self._history_since is not None:
+            self._history_since = capped(self._history_since)
+
+    def add_activity(self, entries: list[ActivityEntry]) -> None:
+        """Add entries before the remembered activity, keeping the newest."""
+        if not entries or self._closed:
+            return
+        self._activity = [*entries, *self._activity][:MAX_ACTIVITY]
+        self._store.async_delay_save(self._data, STORAGE_SAVE_DELAY)
+
+    @property
+    def activity(self) -> list[ActivityEntry]:
+        """Return the remembered activity, newest first."""
+        return [ActivityEntry(**entry) for entry in self._activity]
+
+    @property
+    def history_since(self) -> datetime | None:
+        """Return when the memory started keeping online periods."""
+        return None if self._history_since is None else _parse(self._history_since)
 
     def unknown_devices(
         self, known: Container[str], limit: int = MAX_NAMEABLE_DEVICES
@@ -172,6 +237,11 @@ class DeviceMemory:
         if self._seeded and not self._closed:
             await self._store.async_save(self._data())
 
+    @property
+    def closed(self) -> bool:
+        """Return whether the memory stopped recording (its entry unloaded)."""
+        return self._closed
+
     def close(self) -> None:
         """Stop recording, once the entry is unloaded.
 
@@ -183,7 +253,13 @@ class DeviceMemory:
         self._closed = True
 
     def _data(self) -> _StoredData:
-        return {"devices": dict(self._devices)}
+        data: _StoredData = {
+            "devices": dict(self._devices),
+            "activity": list(self._activity),
+        }
+        if self._history_since is not None:
+            data["history_since"] = self._history_since
+        return data
 
 
 def _remembered(mac: str, stored: _StoredDevice) -> RememberedDevice:
@@ -196,6 +272,9 @@ def _remembered(mac: str, stored: _StoredDevice) -> RememberedDevice:
         last_seen=_parse(stored["last_seen"]),
         online_since=(
             _parse(stored["online_since"]) if "online_since" in stored else None
+        ),
+        periods=tuple(
+            (_parse(start), _parse(end)) for start, end in stored.get("periods", [])
         ),
     )
 

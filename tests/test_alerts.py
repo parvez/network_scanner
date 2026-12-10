@@ -64,11 +64,28 @@ async def test_alert_sent(
                         "behavior": "textInput",
                         "textInputButtonTitle": "Save",
                         "textInputPlaceholder": "Device name",
-                    }
+                    },
+                    {
+                        "action": f"NETWORK_SCANNER_IGNORE_{entry_id}_240AC4123456",
+                        "title": "Ignore",
+                    },
                 ],
             },
         }
     ]
+
+
+def test_alert_message_uses_ha_name() -> None:
+    """A device Home Assistant knows is shown by its Home Assistant name first."""
+    assert alert_message(
+        {
+            "ha_name": "Living room light",
+            "vendor": "Espressif Inc.",
+            "hostname": "",
+            "ip": "192.168.1.47",
+            "mac": "24:0A:C4:12:34:56",
+        }
+    ) == ("Living room light · Espressif Inc. · 192.168.1.47\n24:0A:C4:12:34:56")
 
 
 def test_alert_message_with_hostname() -> None:
