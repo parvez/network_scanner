@@ -86,8 +86,14 @@ class NetworkScannerTracker(
 ):
     """Home while a named device is in the active list, away otherwise.
 
-    It has no device of its own: Home Assistant attaches it to the device
-    another integration added with the same MAC address, if there is one.
+    Its device depends on the Home Assistant version:
+    - before 2026.8, Home Assistant attaches it to the device another
+      integration added with the same MAC address, if there is one;
+    - 2026.8 to 2026.11, Home Assistant gives it a Network Scanner device of
+      its own, named after the hostname or MAC address, if another integration
+      knows the MAC; it's renamed to the Known devices name once added (so at
+      each start the name briefly flips, which nothing shows);
+    - 2026.12 and later use the device info set here.
     """
 
     def __init__(self, coordinator: NetworkScannerCoordinator, mac: str) -> None:
@@ -96,8 +102,8 @@ class NetworkScannerTracker(
         self._mac = mac
         self._attr_mac_address = mac
         known = coordinator.known_devices.get(mac)
-        # Home Assistant 2026.8 and later give the tracker this device; earlier
-        # versions ignore it and use another integration's device with the MAC.
+        # Home Assistant 2026.12 and later give the tracker this device. Earlier
+        # versions ignore it (see the class docstring).
         self._attr_device_info = DeviceInfo(
             connections={(dr.CONNECTION_NETWORK_MAC, mac)},
             name=known.name if known else None,

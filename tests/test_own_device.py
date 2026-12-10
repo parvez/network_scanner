@@ -220,3 +220,14 @@ async def test_scans_seeing_only_own_machine_do_not_seed(
     await rescan(hass, config_entry)
     assert events == []
     assert hass.states.get(ACTIVITY_SENSOR).attributes["entries"] == []
+
+
+async def test_odd_interface_errors_dont_break_scans(
+    hass: HomeAssistant, fake_nmap: FakeNmap, config_entry: MockConfigEntry
+) -> None:
+    """Any error reading the interfaces only skips Home Assistant's own machine."""
+    with patch(
+        "custom_components.network_scanner.own_device.ifaddr.get_adapters",
+        side_effect=AssertionError("interface without a netmask"),
+    ):
+        assert await async_own_addresses(hass) == {}

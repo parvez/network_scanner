@@ -69,6 +69,8 @@ async def async_own_addresses(hass: HomeAssistant) -> dict[str, str]:
     """
     try:
         return await hass.async_add_executor_job(read_own_addresses)
-    except (OSError, ValueError):
+    except Exception:
+        # ifaddr can raise more than OSError on unusual interfaces (an
+        # AssertionError for an IPv4 address without a netmask, for example).
         _LOGGER.debug("Couldn't read the network interfaces", exc_info=True)
         return {}
