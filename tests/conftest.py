@@ -69,6 +69,8 @@ class FakeNmap:
     # When set, scans wait for this event, to simulate a slow network.
     release: threading.Event | None = None
     scans: list[tuple[str, str, int]] = field(default_factory=list)
+    # nmap's XML output for the next scans; response times are read from it.
+    xml: bytes = b""
 
 
 @pytest.fixture(autouse=True)
@@ -108,6 +110,9 @@ def fake_nmap() -> Generator[FakeNmap]:
                 raise state.scan_error
             self._hosts = dict(state.hosts)
 
+        def get_nmap_last_output(self) -> bytes:
+            return state.xml
+
         def all_hosts(self) -> list[str]:
             return list(self._hosts)
 
@@ -142,6 +147,16 @@ async def setup_entry(hass: HomeAssistant, entry: MockConfigEntry) -> None:
     entry.add_to_hass(hass)
     await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done(wait_background_tasks=True)
+
+
+def nmap_xml(times: dict[str, str]) -> bytes:
+    """Return nmap XML output giving each IP address this srtt (microseconds)."""
+    hosts = "".join(
+        f'<host><status state="up"/><address addr="{ip}" addrtype="ipv4"/>'
+        f'<times srtt="{srtt}" rttvar="5000" to="100000"/></host>'
+        for ip, srtt in times.items()
+    )
+    return f"<nmaprun>{hosts}</nmaprun>".encode()
 
 
 NEW_MAC = "24:0A:C4:12:34:56"
