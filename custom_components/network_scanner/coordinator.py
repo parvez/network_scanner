@@ -25,10 +25,15 @@ from .const import (
     STATUS_INACTIVE,
     UNKNOWN_DEVICE,
     UNKNOWN_VENDOR,
+    UPTIME_WINDOW,
     inactive_after_seconds,
 )
 from .memory import DeviceMemory, RememberedDevice
+from .recognition import recognize
 from .scanner import KnownDevice, NmapScanner, ScannedHost
+
+# The fields every device in the lists starts with, as in version 1.
+_BASE_KEYS = ("ip", "mac", "name", "type", "vendor", "hostname")
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -73,6 +78,7 @@ class NetworkScannerCoordinator(DataUpdateCoordinator[ScanResult]):
         scanner: NmapScanner,
         known_devices: dict[str, KnownDevice],
         memory: DeviceMemory,
+        ignored: set[str] | None = None,
     ) -> None:
         """Initialize the coordinator."""
         super().__init__(
@@ -87,6 +93,8 @@ class NetworkScannerCoordinator(DataUpdateCoordinator[ScanResult]):
         self.scanner = scanner
         self.known_devices = known_devices
         self.memory = memory
+        # Ignored MACs; a device in Known devices is shown even if listed here.
+        self.ignored: set[str] = set(ignored or ())
         self.inactive_after = timedelta(seconds=inactive_after_seconds(entry.options))
         # The latest scan's devices, to rebuild the lists when names change.
         self._scanned: list[dict[str, Any]] = []
@@ -128,21 +136,33 @@ class NetworkScannerCoordinator(DataUpdateCoordinator[ScanResult]):
         Active: found by the scan, or last seen within the grace period, so a
         phone that skips a scan doesn't flicker. Inactive: named devices that
         aren't active, most recently seen first, then those never seen.
+        Ignored devices are in neither.
         """
         active = [
             {
-                **device,
+                **{key: device[key] for key in _BASE_KEYS},
                 "status": STATUS_ACTIVE,
                 "last_seen": _seen_at(now),
                 "online_since": self._online_since(device["mac"], now),
+                **self._details(
+                    device["mac"],
+                    self.memory.get(device["mac"]),
+                    STATUS_ACTIVE,
+                    now,
+                    in_latest_scan=True,
+                    response_time=device.get("response_time"),
+                ),
             }
             for device in scanned
+            if not self.is_ignored(device["mac"])
         ]
         active_macs = {device["mac"] for device in scanned}
         for remembered in self.memory.seen_since(now - self.inactive_after):
-            if remembered.mac not in active_macs:
+            if remembered.mac not in active_macs and not self.is_ignored(
+                remembered.mac
+            ):
                 active_macs.add(remembered.mac)
-                active.append(self._remembered_device(remembered, STATUS_ACTIVE))
+                active.append(self._remembered_device(remembered, STATUS_ACTIVE, now))
 
         seen: list[RememberedDevice] = []
         never_seen: list[dict[str, Any]] = []
@@ -163,14 +183,82 @@ class NetworkScannerCoordinator(DataUpdateCoordinator[ScanResult]):
                     "status": STATUS_INACTIVE,
                     "last_seen": None,
                     "online_since": None,
+                    **self._details(mac, None, STATUS_INACTIVE, now),
                 }
             )
         seen.sort(key=lambda device: device.last_seen, reverse=True)
-        inactive = [self._remembered_device(device, STATUS_INACTIVE) for device in seen]
+        inactive = [
+            self._remembered_device(device, STATUS_INACTIVE, now) for device in seen
+        ]
         return active, inactive + never_seen
 
+    def is_ignored(self, mac: str) -> bool:
+        """Return whether a device is hidden: ignored, and not in Known devices."""
+        return mac in self.ignored and mac not in self.known_devices
+
+    def _details(
+        self,
+        mac: str,
+        remembered: RememberedDevice | None,
+        status: str,
+        now: datetime,
+        *,
+        in_latest_scan: bool = False,
+        response_time: float | None = None,
+    ) -> dict[str, Any]:
+        """Return the fields added in 3.2: history, the scan, recognition."""
+        return {
+            "first_seen": _seen_at(remembered.first_seen) if remembered else None,
+            "in_latest_scan": in_latest_scan,
+            "response_time": response_time,
+            **recognize(self.hass, mac),
+            **self._history(remembered, status, now),
+        }
+
+    def _history(
+        self, remembered: RememberedDevice | None, status: str, now: datetime
+    ) -> dict[str, Any]:
+        """Return when a device was active in the last 24 hours, and for what %.
+
+        The percentage counts from when the device was first seen, or when the
+        memory started keeping periods, if either is less than 24 hours ago.
+        """
+        if remembered is None:
+            return {"online_periods": [], "uptime": None}
+        window_start = now - UPTIME_WINDOW
+        periods = list(remembered.periods)
+        if remembered.online_since is not None:
+            end = now if status == STATUS_ACTIVE else remembered.last_seen
+            periods.append((remembered.online_since, end))
+        shown = [
+            (max(start, window_start), min(end, now))
+            for start, end in periods
+            if end >= window_start and start <= min(end, now)
+        ]
+        tracked_from = max(
+            window_start,
+            remembered.first_seen,
+            self.memory.history_since or window_start,
+        )
+        tracked = (now - tracked_from).total_seconds()
+        if tracked <= 0:
+            uptime = 100.0 if status == STATUS_ACTIVE else 0.0
+        else:
+            online = sum(
+                (end - max(start, tracked_from)).total_seconds()
+                for start, end in shown
+                if end > tracked_from
+            )
+            uptime = round(min(100.0, max(0.0, online / tracked * 100)), 1)
+        return {
+            "online_periods": [
+                [_seen_at(start), _seen_at(end)] for start, end in shown
+            ],
+            "uptime": uptime,
+        }
+
     def _remembered_device(
-        self, remembered: RememberedDevice, status: str
+        self, remembered: RememberedDevice, status: str, now: datetime
     ) -> dict[str, Any]:
         """Describe a device from memory, with its current name."""
         name, device_type = self._name_and_type(remembered.mac)
@@ -188,6 +276,7 @@ class NetworkScannerCoordinator(DataUpdateCoordinator[ScanResult]):
                 if status == STATUS_ACTIVE and remembered.online_since
                 else None
             ),
+            **self._details(remembered.mac, remembered, status, now),
         }
 
     def _online_since(self, mac: str, now: datetime) -> str:
@@ -211,8 +300,11 @@ class NetworkScannerCoordinator(DataUpdateCoordinator[ScanResult]):
     def _report_new_devices(
         self, devices: list[dict[str, Any]], new_macs: list[str]
     ) -> None:
-        """Fire an event for each device seen for the first time that isn't known."""
-        new = set(new_macs) - self.known_devices.keys()
+        """Fire an event for each device seen for the first time that isn't known.
+
+        Ignored devices aren't reported.
+        """
+        new = set(new_macs) - self.known_devices.keys() - self.ignored
         for device in devices:
             if device["mac"] not in new:
                 continue
@@ -227,8 +319,19 @@ class NetworkScannerCoordinator(DataUpdateCoordinator[ScanResult]):
                     "ip": device["ip"],
                     "vendor": device["vendor"],
                     "hostname": device["hostname"],
+                    **{
+                        key: value
+                        for key, value in recognize(self.hass, device["mac"]).items()
+                        if key != "kind"
+                    },
                 },
             )
+
+    @callback
+    def async_apply_ignored(self, ignored: set[str]) -> None:
+        """Use a new ignored list now, without scanning again."""
+        self.ignored = set(ignored)
+        self.async_apply_known_devices(self.known_devices)
 
     @callback
     def async_apply_known_devices(self, known_devices: dict[str, KnownDevice]) -> None:
@@ -258,6 +361,7 @@ class NetworkScannerCoordinator(DataUpdateCoordinator[ScanResult]):
             "type": device_type,
             "vendor": host.vendor or UNKNOWN_VENDOR,
             "hostname": host.hostname or "",
+            "response_time": host.response_time,
         }
 
     def _update_missing_mac_issue(self, *, hosts_found: int, with_mac: int) -> None:

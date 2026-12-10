@@ -146,6 +146,42 @@ def parse_device_list(text: str) -> tuple[dict[str, KnownDevice], list[int]]:
     return devices, bad_lines
 
 
+def parse_ignored_list(text: str) -> tuple[set[str], list[int]]:
+    """Parse the ignored devices: one MAC per line, optionally ``mac;note``.
+
+    Blank lines and lines starting with ``#`` are skipped. Returns the
+    normalized MACs and the 1-based numbers of lines that aren't a valid MAC.
+    """
+    macs: set[str] = set()
+    bad_lines: list[int] = []
+    for number, raw_line in enumerate(text.splitlines(), start=1):
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if (mac := normalize_mac(line.split(";")[0].strip())) is None:
+            bad_lines.append(number)
+            continue
+        macs.add(mac)
+    return macs, bad_lines
+
+
+def add_ignored(text: str, mac: str) -> str:
+    """Return the ignored list with ``mac`` (normalized) added, if it's missing."""
+    if mac in parse_ignored_list(text)[0]:
+        return text
+    if text and not text.endswith(("\n", "\r")):
+        text += "\n"
+    return f"{text}{mac}"
+
+
+def merge_ignored(edited: str, shown: str, current: str) -> str:
+    """Return a form's edited ignored list plus MACs ignored since it was shown."""
+    added = parse_ignored_list(current)[0] - parse_ignored_list(shown)[0]
+    for mac in sorted(added):
+        edited = add_ignored(edited, mac)
+    return edited
+
+
 def validate_device_name(name: str) -> str | None:
     """Return ``name`` stripped, or None if it's empty or would break the list.
 

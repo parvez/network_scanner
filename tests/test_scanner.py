@@ -13,10 +13,13 @@ from custom_components.network_scanner.scanner import (
     KnownDevice,
     NmapScanner,
     ScannedHost,
+    add_ignored,
     check_nmap_installed,
+    merge_ignored,
     normalize_mac,
     parse_device_list,
     parse_extra_arguments,
+    parse_ignored_list,
     parse_response_times,
     parse_targets,
     set_device_name,
@@ -302,3 +305,33 @@ def test_set_device_name_renames_in_place() -> None:
     assert set_device_name("aa:bb:cc:00:00:09;Phone", "AA:BB:CC:00:00:09", "Ana") == (
         "aa:bb:cc:00:00:09;Ana"
     )
+
+
+def test_parse_ignored_list() -> None:
+    """One MAC per line, with an optional note; bad lines are reported."""
+    text = "# guests\naa:bb:cc:00:00:09 ; Ana's phone\n\nAABBCC000010\nnot-a-mac\n"
+    assert parse_ignored_list(text) == (
+        {"AA:BB:CC:00:00:09", "AA:BB:CC:00:00:10"},
+        [5],
+    )
+    assert parse_ignored_list("") == (set(), [])
+
+
+def test_add_ignored() -> None:
+    """A MAC is added on its own line, once."""
+    assert add_ignored("", "AA:BB:CC:00:00:09") == "AA:BB:CC:00:00:09"
+    assert add_ignored("aa:bb:cc:00:00:01", "AA:BB:CC:00:00:09") == (
+        "aa:bb:cc:00:00:01\nAA:BB:CC:00:00:09"
+    )
+    assert add_ignored("aa:bb:cc:00:00:09;guest\n", "AA:BB:CC:00:00:09") == (
+        "aa:bb:cc:00:00:09;guest\n"
+    )
+
+
+def test_merge_ignored() -> None:
+    """MACs ignored elsewhere while a form was open are kept."""
+    shown = "AA:BB:CC:00:00:01"
+    current = "AA:BB:CC:00:00:01\nAA:BB:CC:00:00:09"
+    assert merge_ignored("", shown, current) == "AA:BB:CC:00:00:09"
+    assert merge_ignored("AA:BB:CC:00:00:01", shown, shown) == "AA:BB:CC:00:00:01"
+    assert merge_ignored("aa:bb:cc:00:00:09", shown, current) == "aa:bb:cc:00:00:09"

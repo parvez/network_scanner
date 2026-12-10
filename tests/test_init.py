@@ -71,6 +71,18 @@ async def test_setup_and_first_scan(
     assert state.state == "3"
     assert state.attributes[ATTR_UNIT_OF_MEASUREMENT] == "Devices"
     seen = config_entry.runtime_data.data.finished.isoformat(timespec="seconds")
+    # Added in 3.2: on the first scan each device has been online for no time.
+    new_fields = {
+        "first_seen": seen,
+        "in_latest_scan": True,
+        "response_time": None,
+        "manufacturer": None,
+        "model": None,
+        "ha_name": None,
+        "kind": None,
+        "online_periods": [[seen, seen]],
+        "uptime": 100.0,
+    }
     # Version 1's keys, plus status and last_seen from 3.0.
     assert state.attributes["devices"] == [
         {
@@ -83,6 +95,7 @@ async def test_setup_and_first_scan(
             "status": "active",
             "last_seen": seen,
             "online_since": seen,
+            **new_fields,
         },
         {
             "ip": "192.168.1.9",
@@ -94,6 +107,7 @@ async def test_setup_and_first_scan(
             "status": "active",
             "last_seen": seen,
             "online_since": seen,
+            **new_fields,
         },
         {
             "ip": "192.168.1.10",
@@ -105,6 +119,7 @@ async def test_setup_and_first_scan(
             "status": "active",
             "last_seen": seen,
             "online_since": seen,
+            **new_fields,
         },
     ]
     assert dt_util.parse_datetime(hass.states.get(LAST_SCAN_SENSOR).state)
@@ -448,6 +463,10 @@ async def test_new_device_event(
             "ip": "192.168.1.47",
             "vendor": "Espressif Inc.",
             "hostname": "",
+            # Added in 3.2, from Home Assistant's devices.
+            "manufacturer": None,
+            "model": None,
+            "ha_name": None,
         }
     ]
 
