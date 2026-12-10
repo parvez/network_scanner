@@ -64,6 +64,8 @@ MAX_ADDRESSES: Final = 65536
 # Hard limit for a single nmap run, so a hung scan can't block updates forever.
 SCAN_TIMEOUT: Final = 600
 
+# Name for Home Assistant's own machine, unless it's in Known devices.
+OWN_DEVICE_NAME: Final = "Home Assistant"
 UNKNOWN_DEVICE: Final = "Unknown Device"
 UNKNOWN_VENDOR: Final = "Unknown"
 

@@ -88,6 +88,21 @@ def mock_suggested_range() -> Generator[None]:
         yield
 
 
+@pytest.fixture(autouse=True)
+def own_addresses() -> Generator[dict[str, str]]:
+    """Home Assistant's own IP addresses and their MACs: none unless a test adds some."""
+    addresses: dict[str, str] = {}
+
+    async def _own_addresses(hass: Any) -> dict[str, str]:
+        return dict(addresses)
+
+    with patch(
+        "custom_components.network_scanner.coordinator.async_own_addresses",
+        _own_addresses,
+    ):
+        yield addresses
+
+
 @pytest.fixture
 def fake_nmap() -> Generator[FakeNmap]:
     """Replace python-nmap's PortScanner with a controllable fake."""
