@@ -7,11 +7,14 @@ import threading
 from typing import Any
 
 from freezegun.api import FrozenDateTimeFactory
+import nmap
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from homeassistant.const import STATE_HOME, STATE_NOT_HOME
+from homeassistant.const import STATE_HOME, STATE_NOT_HOME, STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import device_registry as dr, entity_registry as er
+from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.entity_platform import async_get_platforms
 from homeassistant.util import dt as dt_util
 
 from custom_components.network_scanner.const import CONF_DEVICES, CONF_IP_RANGE, DOMAIN
@@ -159,18 +162,143 @@ async def test_tracker_before_first_scan_uses_memory(
     await hass.async_block_till_done(wait_background_tasks=True)
 
 
-async def test_tracker_away_before_first_scan_if_long_unseen(
+def memory_with(entry: MockConfigEntry, **last_seen: timedelta) -> dict[str, Any]:
+    """Return a stored device memory: each MAC (as keyword) last seen this long ago."""
+    devices = {}
+    for key, ago in last_seen.items():
+        seen = (dt_util.utcnow() - ago).isoformat()
+        devices[MACS[key]] = {
+            "ip": "192.168.1.10",
+            "vendor": "Brother",
+            "hostname": "",
+            "first_seen": seen,
+            "last_seen": seen,
+            "online_since": seen,
+        }
+    return {
+        "version": 1,
+        "key": f"{DOMAIN}.{entry.entry_id}",
+        "data": {"devices": devices},
+    }
+
+
+MACS = {"printer": PRINTER, "router": "AA:BB:CC:00:00:01"}
+
+
+async def start_without_scan(
+    hass: HomeAssistant, fake_nmap: FakeNmap, entry: MockConfigEntry
+) -> None:
+    """Set the entry up with its first scan held open."""
+    fake_nmap.release = threading.Event()
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+
+async def test_tracker_away_before_first_scan_if_away_at_shutdown(
+    hass: HomeAssistant,
+    fake_nmap: FakeNmap,
+    config_entry: MockConfigEntry,
+    hass_storage: dict[str, Any],
+) -> None:
+    """A device already away at the last scan before a restart stays away."""
+    hass_storage[f"{DOMAIN}.{config_entry.entry_id}"] = memory_with(
+        config_entry, printer=timedelta(hours=3), router=timedelta(hours=2)
+    )
+    await start_without_scan(hass, fake_nmap, config_entry)
+    assert hass.states.get(TRACKER).state == STATE_NOT_HOME
+    fake_nmap.release.set()
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+
+async def test_tracker_waits_for_scan_after_long_restart(
+    hass: HomeAssistant,
+    fake_nmap: FakeNmap,
+    config_entry: MockConfigEntry,
+    hass_storage: dict[str, Any],
+) -> None:
+    """A device that was home when Home Assistant stopped long ago waits for the scan.
+
+    Showing away first and home moments later would mark people as gone after
+    every long restart.
+    """
+    hass_storage[f"{DOMAIN}.{config_entry.entry_id}"] = memory_with(
+        config_entry, printer=timedelta(hours=2), router=timedelta(hours=2)
+    )
+    await start_without_scan(hass, fake_nmap, config_entry)
+    assert hass.states.get(TRACKER).state == STATE_UNAVAILABLE
+    fake_nmap.release.set()
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert hass.states.get(TRACKER).state == STATE_HOME
+
+
+async def test_never_seen_tracker_starts_away(
     hass: HomeAssistant, fake_nmap: FakeNmap, config_entry: MockConfigEntry
 ) -> None:
-    """A named device with no recent sighting starts as away."""
-    fake_nmap.release = threading.Event()
-    config_entry.add_to_hass(hass)
-    assert await hass.config_entries.async_setup(config_entry.entry_id)
-    await hass.async_block_till_done()
+    """A named device that was never seen is away until a scan finds it."""
+    await start_without_scan(hass, fake_nmap, config_entry)
     assert hass.states.get(TRACKER).state == STATE_NOT_HOME
     fake_nmap.release.set()
     await hass.async_block_till_done(wait_background_tasks=True)
     assert hass.states.get(TRACKER).state == STATE_HOME
+
+
+async def test_tracker_unavailable_when_first_scan_fails(
+    hass: HomeAssistant,
+    fake_nmap: FakeNmap,
+    config_entry: MockConfigEntry,
+    hass_storage: dict[str, Any],
+) -> None:
+    """A failed scan makes trackers unavailable, even before any scan succeeded."""
+    hass_storage[f"{DOMAIN}.{config_entry.entry_id}"] = memory_with(
+        config_entry, printer=timedelta(minutes=5)
+    )
+    fake_nmap.scan_error = nmap.PortScannerError("boom")
+    await setup_entry(hass, config_entry)
+    assert hass.states.get(TRACKER).state == STATE_UNAVAILABLE
+
+
+async def test_tracker_describes_its_device(
+    hass: HomeAssistant, fake_nmap: FakeNmap, config_entry: MockConfigEntry
+) -> None:
+    """Trackers describe their device by MAC address, as Home Assistant 2026.8+ asks.
+
+    Older versions ignore it and attach the tracker to a device with that MAC.
+    """
+    await setup_entry(hass, config_entry)
+    [platform] = [
+        platform
+        for platform in async_get_platforms(hass, DOMAIN)
+        if platform.domain == "device_tracker"
+    ]
+    assert platform.entities[TRACKER]._attr_device_info == DeviceInfo(
+        connections={(dr.CONNECTION_NETWORK_MAC, PRINTER)}, name="Brother Printer"
+    )
+
+
+async def test_leftover_device_link_removed_on_load(
+    hass: HomeAssistant, fake_nmap: FakeNmap, config_entry: MockConfigEntry
+) -> None:
+    """A device linked by 3.2.0 with no tracker left is unlinked at the next start."""
+    device = add_registry_device(hass, "AA:BB:CC:00:00:55")
+    config_entry.add_to_hass(hass)
+    dr.async_get(hass).async_update_device(
+        device.id, add_config_entry_id=config_entry.entry_id
+    )
+    await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert (
+        config_entry.entry_id
+        not in dr.async_get(hass).async_get(device.id).config_entries
+    )
+    service = [
+        d
+        for d in dr.async_entries_for_config_entry(
+            dr.async_get(hass), config_entry.entry_id
+        )
+        if (DOMAIN, config_entry.entry_id) in d.identifiers
+    ]
+    assert len(service) == 1
 
 
 async def test_tracker_attaches_to_registry_device(
@@ -199,3 +327,21 @@ async def test_tracker_follows_rescan_after_naming(
     freezer.tick(timedelta(minutes=31))
     await rescan(hass, config_entry)
     assert hass.states.get("device_tracker.phone").state == STATE_NOT_HOME
+
+
+async def test_removed_tracker_unlinks_other_device(
+    hass: HomeAssistant, fake_nmap: FakeNmap, config_entry: MockConfigEntry
+) -> None:
+    """A device taken out of Known devices no longer lists Network Scanner."""
+    device = add_registry_device(hass, PRINTER)
+    await setup_entry(hass, config_entry)
+    registry = dr.async_get(hass)
+    assert config_entry.entry_id in registry.async_get(device.id).config_entries
+    hass.config_entries.async_update_entry(
+        config_entry, options={**config_entry.options, CONF_DEVICES: ""}
+    )
+    await hass.config_entries.async_reload(config_entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    linked = registry.async_get(device.id)
+    assert linked is not None
+    assert config_entry.entry_id not in linked.config_entries

@@ -161,14 +161,15 @@ async def test_clear_alerts(
     config_entry: MockConfigEntry,
     phone: tuple[str, list[ServiceCall]],
 ) -> None:
-    """Clearing removes the device's alert from every chosen phone."""
+    """Clearing removes the device's new and back alerts from every chosen phone."""
     config_entry = entry_with_phones(config_entry, [phone[0]])
     await setup_entry(hass, config_entry)
     await async_clear_alerts(hass, config_entry, NEW_MAC)
-    assert phone[1][-1].data == {
-        "message": "clear_notification",
-        "data": {"tag": f"network_scanner_{config_entry.entry_id}_240AC4123456"},
-    }
+    tag = f"network_scanner_{config_entry.entry_id}_240AC4123456"
+    assert [call.data for call in phone[1][-2:]] == [
+        {"message": "clear_notification", "data": {"tag": tag}},
+        {"message": "clear_notification", "data": {"tag": f"{tag}_b"}},
+    ]
 
 
 async def test_phone_lookup_avoids_deprecated_config_entries(

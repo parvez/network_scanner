@@ -23,6 +23,7 @@ from .const import (
     EVENT_DEVICE_LEFT,
     EVENT_NEW_DEVICE,
     ISSUE_MISSING_MAC,
+    OWN_DEVICE_NAME,
     STATUS_ACTIVE,
     STATUS_INACTIVE,
     UNKNOWN_DEVICE,
@@ -31,6 +32,7 @@ from .const import (
     inactive_after_seconds,
 )
 from .memory import ActivityEntry, DeviceMemory, RememberedDevice
+from .own_device import async_own_addresses
 from .recognition import recognize
 from .scanner import KnownDevice, NmapScanner, ScannedHost
 
@@ -110,6 +112,8 @@ class NetworkScannerCoordinator(DataUpdateCoordinator[ScanResult]):
         self.inactive_after = timedelta(seconds=inactive_after_seconds(entry.options))
         # The latest scan's devices, to rebuild the lists when names change.
         self._scanned: list[dict[str, Any]] = []
+        # MACs of Home Assistant's own machine, as found at the latest scan.
+        self.own_macs: set[str] = set()
         # The last result of a scan that saw MAC addresses, to compare the next
         # one with: a scan that sees none (the network or nmap's access went
         # away) mustn't look like every device leaving.
@@ -129,14 +133,28 @@ class NetworkScannerCoordinator(DataUpdateCoordinator[ScanResult]):
                 translation_placeholders={"error": str(err)},
             ) from err
 
-        devices = [self._describe(host, host.mac) for host in hosts if host.mac]
+        # nmap lists the machine it runs on without a MAC address; take it from
+        # the network interface instead.
+        own = await async_own_addresses(self.hass)
+        self.own_macs = set(own.values())
+        devices = [
+            self._describe(host, mac)
+            for host in hosts
+            if (mac := host.mac or own.get(host.ip))
+        ]
         without_mac = len(hosts) - len(devices)
-        self._update_missing_mac_issue(hosts_found=len(hosts), with_mac=len(devices))
+        # Only other devices count as seeing the network: Home Assistant's own
+        # machine answers even when nothing else can be seen.
+        others = [device for device in devices if device["mac"] not in self.own_macs]
+        self._update_missing_mac_issue(hosts_found=len(hosts), with_mac=len(others))
         finished = dt_util.utcnow()
         previous = self.data
         before = {device["mac"]: self.memory.get(device["mac"]) for device in devices}
+        # Until a scan sees other devices, don't let Home Assistant's own machine
+        # fill the memory: the first scan that does is the one remembered
+        # without alerts (nmap may not see MAC addresses at first).
         new_macs = self.memory.record(
-            devices,
+            devices if others or self.memory.seeded else [],
             finished,
             self.inactive_after,
             previous.finished if previous is not None else None,
@@ -150,7 +168,7 @@ class NetworkScannerCoordinator(DataUpdateCoordinator[ScanResult]):
             finished=finished,
             inactive=inactive,
         )
-        if devices:
+        if others:
             self._report_changes(
                 self._baseline, devices, active, before, new_macs, finished
             )
@@ -322,9 +340,11 @@ class NetworkScannerCoordinator(DataUpdateCoordinator[ScanResult]):
 
     def _name_and_type(self, mac: str) -> tuple[str, str]:
         """Return a device's name and type from Known devices."""
-        if (known := self.known_devices.get(mac)) is None:
-            return UNKNOWN_DEVICE, UNKNOWN_DEVICE
-        return known.name, known.type
+        if (known := self.known_devices.get(mac)) is not None:
+            return known.name, known.type
+        if mac in self.own_macs:
+            return OWN_DEVICE_NAME, ""
+        return UNKNOWN_DEVICE, UNKNOWN_DEVICE
 
     def _report_new_devices(
         self, devices: list[dict[str, Any]], new_macs: list[str]
@@ -333,7 +353,7 @@ class NetworkScannerCoordinator(DataUpdateCoordinator[ScanResult]):
 
         Ignored devices aren't reported.
         """
-        new = set(new_macs) - self.known_devices.keys() - self.ignored
+        new = set(new_macs) - self.known_devices.keys() - self.ignored - self.own_macs
         for device in devices:
             if device["mac"] not in new:
                 continue
@@ -380,7 +400,12 @@ class NetworkScannerCoordinator(DataUpdateCoordinator[ScanResult]):
         reported: set[str] = set()
         for device in scanned:
             mac = device["mac"]
-            if mac in new_macs and mac not in reported and not self.is_ignored(mac):
+            if (
+                mac in new_macs
+                and mac not in reported
+                and mac not in self.own_macs
+                and not self.is_ignored(mac)
+            ):
                 reported.add(mac)
                 entries.append(
                     ActivityEntry(
