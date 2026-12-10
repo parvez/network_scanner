@@ -9,9 +9,9 @@ from typing import Any
 from freezegun.api import FrozenDateTimeFactory
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from homeassistant.const import STATE_HOME, STATE_NOT_HOME
+from homeassistant.const import STATE_HOME, STATE_NOT_HOME, STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.util import dt as dt_util
 
 from custom_components.network_scanner.const import CONF_DEVICES, CONF_IP_RANGE, DOMAIN
@@ -159,15 +159,19 @@ async def test_tracker_before_first_scan_uses_memory(
     await hass.async_block_till_done(wait_background_tasks=True)
 
 
-async def test_tracker_away_before_first_scan_if_long_unseen(
+async def test_tracker_unknown_before_first_scan_if_long_unseen(
     hass: HomeAssistant, fake_nmap: FakeNmap, config_entry: MockConfigEntry
 ) -> None:
-    """A named device with no recent sighting starts as away."""
+    """Without a recent sighting, a tracker waits for the first scan.
+
+    Showing away first and home moments later would mark people as gone after
+    every long restart.
+    """
     fake_nmap.release = threading.Event()
     config_entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(config_entry.entry_id)
     await hass.async_block_till_done()
-    assert hass.states.get(TRACKER).state == STATE_NOT_HOME
+    assert hass.states.get(TRACKER).state == STATE_UNAVAILABLE
     fake_nmap.release.set()
     await hass.async_block_till_done(wait_background_tasks=True)
     assert hass.states.get(TRACKER).state == STATE_HOME
@@ -199,3 +203,21 @@ async def test_tracker_follows_rescan_after_naming(
     freezer.tick(timedelta(minutes=31))
     await rescan(hass, config_entry)
     assert hass.states.get("device_tracker.phone").state == STATE_NOT_HOME
+
+
+async def test_removed_tracker_unlinks_other_device(
+    hass: HomeAssistant, fake_nmap: FakeNmap, config_entry: MockConfigEntry
+) -> None:
+    """A device taken out of Known devices no longer lists Network Scanner."""
+    device = add_registry_device(hass, PRINTER)
+    await setup_entry(hass, config_entry)
+    registry = dr.async_get(hass)
+    assert config_entry.entry_id in registry.async_get(device.id).config_entries
+    hass.config_entries.async_update_entry(
+        config_entry, options={**config_entry.options, CONF_DEVICES: ""}
+    )
+    await hass.config_entries.async_reload(config_entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    linked = registry.async_get(device.id)
+    assert linked is not None
+    assert config_entry.entry_id not in linked.config_entries

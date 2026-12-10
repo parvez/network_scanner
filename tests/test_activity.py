@@ -365,3 +365,18 @@ def test_logbook_label_skips_unknown_vendor() -> None:
         EVENT_DEVICE_LEFT,
         {"mac": PHONE, "ip": "", "name": "Unknown Device", "vendor": "Unknown"},
     ) == {"name": PHONE, "message": "left the network"}
+
+
+async def test_activity_state_skips_ignored_entries(
+    hass: HomeAssistant, fake_nmap: FakeNmap, config_entry: MockConfigEntry
+) -> None:
+    """Last activity's time comes from entries that are shown."""
+    await setup_entry(hass, config_entry)
+    add_new_host(fake_nmap)
+    await rescan(hass, config_entry)
+    assert hass.states.get(ACTIVITY_SENSOR).state != "unknown"
+    await hass.services.async_call(
+        DOMAIN, "ignore_device", {"mac": NEW_MAC}, blocking=True
+    )
+    await hass.async_block_till_done()
+    assert hass.states.get(ACTIVITY_SENSOR).state == "unknown"
