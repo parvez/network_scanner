@@ -53,7 +53,9 @@ async def test_back_alert_sent_when_away_long_enough(
     assert back_alerts(phone[1]) == [
         {
             "title": "Back on your network",
-            "message": "Brother Printer, after 1 h\nBrother · 192.168.1.10",
+            "message": (
+                "Brother Printer, after 1 h\nBrother · 192.168.1.10\nBC:14:14:F1:81:1B"
+            ),
             "data": {
                 "tag": f"network_scanner_{entry_id}_BC1414F1811B_b",
                 "url": PAGE,
@@ -166,3 +168,24 @@ async def test_ignored_device_left_alone_after_ignoring(
     freezer.tick(timedelta(minutes=31))
     await rescan(hass, config_entry)
     assert events == []
+
+
+async def test_back_alert_for_unknown_device_without_vendor(
+    hass: HomeAssistant,
+    fake_nmap: FakeNmap,
+    config_entry: MockConfigEntry,
+    phone: tuple[str, list[ServiceCall]],
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """An unnamed device with no vendor is still identifiable by its MAC."""
+    config_entry = entry_with_phones(config_entry, [phone[0]])
+    await setup_with_options(hass, config_entry, **{CONF_BACK_ALERT_AFTER: 3600})
+    device = fake_nmap.hosts.pop("192.168.1.9")
+    freezer.tick(timedelta(minutes=31))
+    await rescan(hass, config_entry)
+    fake_nmap.hosts["192.168.1.9"] = device
+    freezer.tick(timedelta(minutes=30))
+    await rescan(hass, config_entry)
+    assert [alert["message"] for alert in back_alerts(phone[1])] == [
+        f"Unknown device, after 1 h\n192.168.1.9\n{PHONE}"
+    ]

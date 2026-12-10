@@ -18,6 +18,7 @@ from .const import (
     EVENT_DEVICE_LEFT,
     EVENT_NEW_DEVICE,
     UNKNOWN_DEVICE,
+    UNKNOWN_VENDOR,
 )
 
 
@@ -26,7 +27,10 @@ def _label(data: Mapping[str, Any]) -> str:
     name = data.get("name")
     if name and name != UNKNOWN_DEVICE:
         return str(name)
-    return str(data.get("ha_name") or data.get("vendor") or data.get("mac", ""))
+    vendor = data.get("vendor")
+    if vendor == UNKNOWN_VENDOR:
+        vendor = None
+    return str(data.get("ha_name") or vendor or data.get("mac", ""))
 
 
 def _address(data: Mapping[str, Any]) -> str:

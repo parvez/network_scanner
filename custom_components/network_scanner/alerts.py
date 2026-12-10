@@ -18,6 +18,7 @@ from .const import (
     EVENT_DEVICE_BACK,
     EVENT_NEW_DEVICE,
     UNKNOWN_DEVICE,
+    UNKNOWN_VENDOR,
 )
 from .coordinator import NetworkScannerConfigEntry
 from .scanner import normalize_mac
@@ -86,14 +87,15 @@ def alert_message(data: Mapping[str, Any]) -> str:
 
 
 def back_message(data: Mapping[str, Any]) -> str:
-    """Return the back alert text: who, after how long; vendor, hostname and IP."""
+    """Return the back alert text: who, after how long; vendor, hostname, IP; MAC."""
+    vendor = "" if data["vendor"] == UNKNOWN_VENDOR else data["vendor"]
     name = data["name"]
     if name == UNKNOWN_DEVICE:
-        name = data.get("ha_name") or data["vendor"] or data["mac"]
-    details = [data["vendor"], data["hostname"], data["ip"]]
-    return f"{name}, after {format_duration(data['away'])}\n" + " · ".join(
-        part for part in details if part
+        name = data.get("ha_name") or vendor or "Unknown device"
+    details = " · ".join(
+        part for part in (vendor, data["hostname"], data["ip"]) if part
     )
+    return f"{name}, after {format_duration(data['away'])}\n{details}\n{data['mac']}"
 
 
 def format_duration(seconds: int) -> str:

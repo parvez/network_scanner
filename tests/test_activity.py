@@ -308,3 +308,60 @@ def test_logbook_descriptions() -> None:
 def test_format_duration(seconds: int, text: str) -> None:
     """Durations read as minutes, hours or days."""
     assert format_duration(seconds) == text
+
+
+async def test_scans_without_macs_are_not_everyone_leaving(
+    hass: HomeAssistant,
+    fake_nmap: FakeNmap,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """Scans that see no MAC addresses for a while don't make devices leave and return.
+
+    Only a device that's really gone when MAC addresses are seen again leaves.
+    """
+    await setup_entry(hass, config_entry)
+    back = async_capture_events(hass, EVENT_DEVICE_BACK)
+    left = async_capture_events(hass, EVENT_DEVICE_LEFT)
+    hosts = dict(fake_nmap.hosts)
+    fake_nmap.hosts = {"192.168.1.2": hosts["192.168.1.2"]}
+    for _ in range(8):
+        freezer.tick(timedelta(minutes=15))
+        await rescan(hass, config_entry)
+    del hosts[PRINTER_IP]
+    fake_nmap.hosts = hosts
+    freezer.tick(timedelta(minutes=15))
+    await rescan(hass, config_entry)
+    assert back == []
+    assert [event.data["mac"] for event in left] == [PRINTER]
+
+
+async def test_no_back_for_device_last_seen_before_start(
+    hass: HomeAssistant,
+    fake_nmap: FakeNmap,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """After a restart, a device seen only before it isn't reported as back.
+
+    Home Assistant may have been off for hours: whether the device was away
+    meanwhile is unknown.
+    """
+    await setup_entry(hass, config_entry)
+    phone = fake_nmap.hosts.pop("192.168.1.9")
+    freezer.tick(timedelta(hours=2))
+    await hass.config_entries.async_reload(config_entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    back = async_capture_events(hass, EVENT_DEVICE_BACK)
+    fake_nmap.hosts["192.168.1.9"] = phone
+    freezer.tick(timedelta(minutes=15))
+    await rescan(hass, config_entry)
+    assert back == []
+
+
+def test_logbook_label_skips_unknown_vendor() -> None:
+    """A device without a vendor is shown by its MAC address."""
+    assert describe(
+        EVENT_DEVICE_LEFT,
+        {"mac": PHONE, "ip": "", "name": "Unknown Device", "vendor": "Unknown"},
+    ) == {"name": PHONE, "message": "left the network"}

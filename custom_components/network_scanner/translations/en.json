@@ -64,7 +64,7 @@
           "scan_interval": "Seconds between the end of one scan and the start of the next (60 to 86,400).",
           "inactive_after": "Seconds a device can go unseen before it counts as inactive, so phones that skip a scan don't flicker (300 to 86,400). Keep it longer than the scan interval.",
           "extra_arguments": "Optional, added after `-sn`. For example `-T4 --host-timeout 5s` for faster scans. Options that read or write files or run scripts aren't allowed.",
-          "notify_devices": "Phones with the Home Assistant app. Each gets an alert, with a Name it button, the first time an unknown device joins. Leave empty for no alerts.",
+          "notify_devices": "Phones with the Home Assistant app. Each gets an alert, with Name it and Ignore buttons, the first time an unknown device joins. Leave empty for no alerts.",
           "back_alert_after": "Also alert those phones when a device comes back after being away at least this many seconds, for example 86,400 for a day. 0 turns these alerts off."
         }
       },
