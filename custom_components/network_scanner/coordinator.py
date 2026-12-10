@@ -110,6 +110,13 @@ class NetworkScannerCoordinator(DataUpdateCoordinator[ScanResult]):
         self.inactive_after = timedelta(seconds=inactive_after_seconds(entry.options))
         # The latest scan's devices, to rebuild the lists when names change.
         self._scanned: list[dict[str, Any]] = []
+        # The last result of a scan that saw MAC addresses, to compare the next
+        # one with: a scan that sees none (the network or nmap's access went
+        # away) mustn't look like every device leaving.
+        self._baseline: ScanResult | None = None
+        # Devices last seen before this aren't reported as back: whether they
+        # were away while Home Assistant was off isn't known.
+        self._started = dt_util.utcnow()
 
     async def _async_update_data(self) -> ScanResult:
         """Run a scan in the executor and match the results to known devices."""
@@ -137,13 +144,18 @@ class NetworkScannerCoordinator(DataUpdateCoordinator[ScanResult]):
         self._report_new_devices(devices, new_macs)
         self._scanned = devices
         active, inactive = self._build_lists(devices, finished)
-        self._report_changes(previous, devices, active, before, new_macs, finished)
-        return ScanResult(
+        result = ScanResult(
             devices=active,
             hosts_without_mac=without_mac,
             finished=finished,
             inactive=inactive,
         )
+        if devices:
+            self._report_changes(
+                self._baseline, devices, active, before, new_macs, finished
+            )
+            self._baseline = result
+        return result
 
     def _build_lists(
         self, scanned: list[dict[str, Any]], now: datetime
@@ -355,9 +367,11 @@ class NetworkScannerCoordinator(DataUpdateCoordinator[ScanResult]):
     ) -> None:
         """Record activity, and fire events for devices that came back or left.
 
-        Coming back and leaving are judged against the previous scan since the
-        entry started, so the first scan after a start or reload reports
-        neither: after a long outage everything would look like it changed.
+        Coming back and leaving are judged against the previous scan that saw
+        MAC addresses since the entry started, so the first scan after a start
+        or reload reports neither: after a long outage everything would look
+        like it changed. Devices last seen before the entry started aren't
+        reported as back either.
         """
         if self.memory.closed:
             return
@@ -380,6 +394,7 @@ class NetworkScannerCoordinator(DataUpdateCoordinator[ScanResult]):
                 remembered = before.get(mac)
                 if (
                     remembered is None
+                    or remembered.last_seen < self._started
                     or mac in was_active
                     or mac in reported
                     or self.is_ignored(mac)

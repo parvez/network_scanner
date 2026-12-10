@@ -155,9 +155,9 @@ If Home Assistant already has a device with that MAC address, its name comes fir
 - **Name it**: type a name and send it. The device is added to **Known devices** and shows with its name straight away.
 - **Ignore**: the device is added to [Ignored devices](#ignoring-devices) and disappears from the lists.
 
- Naming or ignoring a device from the alert, from **Name a new device** or with an action clears its alert from every phone; editing **Known devices** by hand doesn't. Tapping the alert itself opens Network Scanner in Home Assistant.
+Naming a device (from the alert, **Name a new device** or the `name_device` action) or ignoring it (from the alert or the `ignore_device` action) clears its alert from every phone. Editing **Known devices** or **Ignored devices** by hand in **Settings** doesn't. Tapping the alert itself opens Network Scanner in Home Assistant.
 
-The first scan after you install or update is remembered without alerts. Any unknown devices it finds are listed under **Name a new device**. A device that's away during that scan, such as a phone that's out or a laptop that's off, alerts once when it comes back.
+The first scan after you install, or update from a version before 2.1, is remembered without alerts. Any unknown devices it finds are listed under **Name a new device**. A device that's away during that scan, such as a phone that's out or a laptop that's off, alerts once when it comes back.
 
 ### Naming devices in Home Assistant
 
@@ -241,8 +241,13 @@ To get these on your phones without an automation, set **Configure > Settings > 
 > **Back on your network**
 > Living room TV, after 3 days
 > Samsung · tv.lan · 192.168.1.20
+> 8C:79:F5:12:34:56
 
-Comparing needs a previous scan since Home Assistant started, so the first scan after a restart, a reload or saving Settings fires neither event. That avoids a burst of events after Home Assistant has been off for a while.
+To avoid bursts of events after Home Assistant or the network has been down:
+
+- Comparing needs a previous scan since Home Assistant started, so the first scan after a restart, a reload or saving Settings fires neither event.
+- A device last seen before that restart, reload or save isn't reported as back, since whether it was away meanwhile isn't known.
+- Scans in which nmap sees no MAC addresses at all are skipped for comparing. Devices still drop to the inactive list as usual, but nothing is reported as leaving until a scan sees MAC addresses again, and then only devices that are really gone.
 
 ### Known limits
 
@@ -485,7 +490,7 @@ type: markdown
 title: Activity
 content: |
   {% for e in (state_attr('sensor.network_scanner_last_activity', 'entries') or [])[:15] -%}
-  - **{{ e.name if e.name != 'Unknown Device' else (e.vendor or e.mac) }}** {{ {'new': 'joined for the first time', 'back': 'is back', 'left': 'left'}[e.event] }}
+  - **{{ e.name if e.name != 'Unknown Device' else (e.vendor if e.vendor not in ['', 'Unknown'] else e.mac) }}** {{ {'new': 'joined for the first time', 'back': 'is back', 'left': 'left'}[e.event] }}
     {%- if e.event == 'back' %} after {{ (e.away // 86400) ~ ' d' if e.away >= 86400 else (e.away // 3600) ~ ' h' if e.away >= 3600 else (e.away // 60) ~ ' min' }}{% endif %} · {{ time_since(as_datetime(e.time)) }} ago
   {% else -%}
   Nothing yet.
@@ -557,7 +562,7 @@ What carries over:
 - **0 devices and a "can't see MAC addresses" repair**: nmap isn't running as root, or the range isn't on Home Assistant's local network. See [Requirements](#requirements).
 - **The integration fails to set up with "nmap isn't installed"**: install nmap on the Home Assistant host.
 - **Can't find the settings**: they're on the integration's page, not the device page. See [Where are the settings?](#changing-settings)
-- **No alert for a new device**: check that your phone is picked under **Configure > Settings > Send new-device alerts to**, and that notifications are allowed for the Home Assistant app. Each device alerts only the first time it's seen, never for devices found by the first scan after installing or updating, and never for devices already in **Known devices**. Alerts arrive after the next scan, so press **Scan now** to check straight away.
+- **No alert for a new device**: check that your phone is picked under **Configure > Settings > Send new-device alerts to**, and that notifications are allowed for the Home Assistant app. Each device alerts only the first time it's seen, never for devices found by the first scan after installing (or updating from a version before 2.1), and never for devices already in **Known devices**. Alerts arrive after the next scan, so press **Scan now** to check straight away.
 - **No back alert**: **Alert when back after** is 0 (off) until you set it, and back alerts go to the phones picked for new-device alerts. A device must have been inactive, and away at least that long. The first scan after a restart, a reload or saving Settings never sends one.
 - **A device tracker is missing**: only devices in **Known devices** get one. Name the device, from its alert or **Configure > Name a new device**.
 - **A device you ignored still shows**: it's also in **Known devices**, which always wins. Remove it from there.
