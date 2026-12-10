@@ -59,10 +59,10 @@ async def async_setup_entry(
 def _async_remove_unused_devices(hass: HomeAssistant, entry_id: str) -> None:
     """Detach the entry from devices that none of its trackers are on any more.
 
-    A tracker's device is Network Scanner's own from Home Assistant 2026.8
-    (removing the entry deletes it), and another integration's device with the
-    same MAC before that (it's left to that integration). The entry's own
-    Network Scanner device is kept.
+    From Home Assistant 2026.8 a tracker's device is Network Scanner's own, and
+    is removed. Before that it's another integration's device with the same
+    MAC, which is left to that integration. The entry's own Network Scanner
+    device is kept.
     """
     devices = dr.async_get(hass)
     entities = er.async_get(hass)
@@ -74,7 +74,11 @@ def _async_remove_unused_devices(hass: HomeAssistant, entry_id: str) -> None:
             )
         ):
             continue
-        devices.async_update_device(device.id, remove_config_entry_id=entry_id)
+        if hasattr(device, "config_entry_id"):
+            # Home Assistant 2026.8 and later: the device is the entry's own.
+            devices.async_remove_device(device.id)
+        else:
+            devices.async_update_device(device.id, remove_config_entry_id=entry_id)
 
 
 class NetworkScannerTracker(

@@ -86,14 +86,8 @@ async def test_recognize_skips_network_scanners_own_devices(
             name_by_user=None,
         )
 
-    registry = SimpleNamespace(
-        async_get_devices=lambda *, connections: [
-            device(ours, None),
-            device(shelly, "Shelly"),
-        ]
-    )
     with patch(
-        "custom_components.network_scanner.recognition.dr.async_get",
-        return_value=registry,
+        "custom_components.network_scanner.recognition._devices_with_mac",
+        return_value=[device(ours, None), device(shelly, "Shelly")],
     ):
         assert recognize(hass, MAC)["manufacturer"] == "Shelly"
