@@ -14,7 +14,8 @@ jobs:
         with:
           python-version: "3.14"
       - name: Install ruff
-        run: pip install ruff
+        # Pinned so a new ruff release can't fail the checks without a change here.
+        run: pip install ruff==0.17.6
       - name: Lint
         run: |
           ruff check custom_components tests
