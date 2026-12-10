@@ -128,8 +128,12 @@ Each device in **Known devices** gets a device tracker, such as `device_tracker.
 
 - Add it to a person under **Settings > People**, or use it in automations like "when Ana's phone leaves".
 - Home Assistant's **History** and **Logbook** show when each one came and went.
-- Each tracker has a device under Network Scanner, named after it and linked by MAC address. On Home Assistant versions before 2026.8, if another integration already added a device with the same MAC address (a Shelly plug, a TV), the tracker goes on that device instead, and that device also lists Network Scanner.
-- Naming a device adds its tracker straight away. Removing a device from **Known devices** in **Settings** removes its tracker and its device. Before Home Assistant 2026.8, it takes Network Scanner off the other integration's device instead.
+- Where a tracker shows up depends on your Home Assistant version:
+  - **2026.12 and later:** each tracker has its own device under Network Scanner, with the tracker's name.
+  - **2026.8 to 2026.11:** a tracker gets its own device under Network Scanner, with the tracker's name, if another integration already added a device with the same MAC address (a Shelly plug, a TV). Otherwise it has no device.
+  - If you've renamed a tracker's device yourself, your name is kept, and Home Assistant shows it before the tracker's name. Home Assistant 2026.8 can also have copied a name you gave the other integration's device. To go back to just the tracker's name, open the device, tap ✏️ and clear its name.
+  - **Before 2026.8:** if another integration already added a device with the same MAC address, the tracker goes on that device, which then also lists Network Scanner.
+- Naming a device adds its tracker straight away. Removing a device from **Known devices** in **Settings** removes its tracker, and the tracker's own Network Scanner device if it has one. Before Home Assistant 2026.8, it takes Network Scanner off the other integration's device instead.
 - Until the first scan after a restart finishes, a tracker is:
   - `home` if its device was seen within **Mark inactive after**;
   - `not_home` if it was already away at the last scan before the restart, or has never been seen;
@@ -582,10 +586,12 @@ What carries over:
 ## Development
 
 ```bash
-python -m venv .venv && . .venv/bin/activate
+python3.14 -m venv .venv && . .venv/bin/activate
 pip install -r requirements_test.txt
 pytest
 ```
+
+`requirements_test.txt` tests against the newest Home Assistant that has a test package, currently 2026.10 (Python 3.14). `requirements_test_oldest.txt` tests against the oldest supported one, Home Assistant 2025.10 (Python 3.13). GitHub runs both for every change.
 
 ## Contributing
 

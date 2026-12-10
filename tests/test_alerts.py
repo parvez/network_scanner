@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from unittest.mock import patch
 
 import pytest
@@ -210,3 +211,30 @@ async def test_unexpected_error_does_not_stop_other_phones(
     assert len(phone[1]) == 1
     assert "bad relay reply" in caplog.text
     assert hass.states.get(DEVICES_SENSOR).state == "4"
+
+
+async def test_clearing_sends_both_clears_together(
+    hass: HomeAssistant, fake_nmap: FakeNmap, config_entry: MockConfigEntry
+) -> None:
+    """The new-device and back alert clears go out at the same time, not in turn."""
+    app_entry = MockConfigEntry(domain="mobile_app", data={"device_name": "Slow"})
+    app_entry.add_to_hass(hass)
+    slow = dr.async_get(hass).async_get_or_create(
+        config_entry_id=app_entry.entry_id, identifiers={("mobile_app", "Slow")}
+    )
+    started: list[str] = []
+    release = asyncio.Event()
+
+    async def slow_notify(call: ServiceCall) -> None:
+        started.append(call.data["data"]["tag"])
+        await release.wait()
+
+    hass.services.async_register("notify", "mobile_app_slow", slow_notify)
+    config_entry = entry_with_phones(config_entry, [slow.id])
+    await setup_entry(hass, config_entry)
+    task = hass.async_create_task(async_clear_alerts(hass, config_entry, NEW_MAC))
+    for _ in range(10):
+        await asyncio.sleep(0)
+    assert len(started) == 2
+    release.set()
+    await task

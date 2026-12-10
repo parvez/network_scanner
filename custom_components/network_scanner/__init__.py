@@ -113,6 +113,9 @@ async def async_setup_entry(
     coordinator = NetworkScannerCoordinator(
         hass, entry, scanner, known_devices, memory, ignored
     )
+    # Know Home Assistant's own machine before the first scan finishes, so it
+    # isn't offered to name in the meantime.
+    await coordinator.async_update_own_addresses()
     entry.runtime_data = coordinator
     entry.async_on_unload(async_listen_for_new_devices(hass, entry))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)

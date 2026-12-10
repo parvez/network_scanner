@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Mapping
 import logging
 from typing import Any
@@ -216,10 +217,17 @@ async def async_clear_alerts(
     hass: HomeAssistant, entry: NetworkScannerConfigEntry, mac: str
 ) -> None:
     """Remove a device's new-device and back alerts from the chosen phones."""
-    for tag in (alert_tag(entry.entry_id, mac), back_alert_tag(entry.entry_id, mac)):
-        await _async_notify_phones(
-            hass, entry, {"message": "clear_notification", "data": {"tag": tag}}
+    await asyncio.gather(
+        *(
+            _async_notify_phones(
+                hass, entry, {"message": "clear_notification", "data": {"tag": tag}}
+            )
+            for tag in (
+                alert_tag(entry.entry_id, mac),
+                back_alert_tag(entry.entry_id, mac),
+            )
         )
+    )
 
 
 @callback
