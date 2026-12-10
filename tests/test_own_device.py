@@ -169,3 +169,21 @@ async def test_scans_seeing_only_own_machine_report_nothing(
     await rescan(hass, config_entry)
     assert back == []
     assert left == []
+
+
+async def test_scans_seeing_only_own_machine_do_not_seed(
+    hass: HomeAssistant,
+    fake_nmap: FakeNmap,
+    config_entry: MockConfigEntry,
+    own_addresses: dict[str, str],
+) -> None:
+    """If nmap can't see MACs at first, fixing that later doesn't alert for everything."""
+    own_addresses["192.168.1.2"] = HA_MAC
+    hosts = dict(fake_nmap.hosts)
+    fake_nmap.hosts = {ip: host(ip) for ip in hosts}
+    await setup_entry(hass, config_entry)
+    events = async_capture_events(hass, EVENT_NEW_DEVICE)
+    fake_nmap.hosts = hosts
+    await rescan(hass, config_entry)
+    assert events == []
+    assert hass.states.get(ACTIVITY_SENSOR).attributes["entries"] == []
