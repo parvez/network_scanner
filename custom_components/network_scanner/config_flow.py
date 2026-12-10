@@ -439,7 +439,9 @@ class NetworkScannerOptionsFlow(OptionsFlowWithReload):
             return self.async_abort(reason="no_unknown_devices")
         coordinator = entry.runtime_data
         unknown = coordinator.memory.unknown_devices(
-            coordinator.known_devices.keys() | coordinator.ignored
+            coordinator.known_devices.keys()
+            | coordinator.ignored
+            | coordinator.own_macs
         )
         if not unknown:
             return self.async_abort(reason="no_unknown_devices")

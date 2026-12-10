@@ -138,9 +138,9 @@ class NetworkScannerActivitySensor(NetworkScannerEntity, SensorEntity):
 
     @property
     def native_value(self) -> datetime | None:
-        """Return when the newest activity happened."""
-        activity = self.coordinator.memory.activity
-        return dt_util.parse_datetime(activity[0]["time"]) if activity else None
+        """Return when the newest shown activity happened (ignored devices' aren't)."""
+        entries = self.coordinator.activity_entries()
+        return dt_util.parse_datetime(entries[0]["time"]) if entries else None
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
