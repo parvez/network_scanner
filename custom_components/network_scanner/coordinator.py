@@ -135,8 +135,7 @@ class NetworkScannerCoordinator(DataUpdateCoordinator[ScanResult]):
 
         # nmap lists the machine it runs on without a MAC address; take it from
         # the network interface instead.
-        own = await async_own_addresses(self.hass)
-        self.own_macs = set(own.values())
+        own = await self.async_update_own_addresses()
         devices = [
             self._describe(host, mac)
             for host in hosts
@@ -375,6 +374,12 @@ class NetworkScannerCoordinator(DataUpdateCoordinator[ScanResult]):
                     },
                 },
             )
+
+    async def async_update_own_addresses(self) -> dict[str, str]:
+        """Look up Home Assistant's own addresses and MACs; return them by IP."""
+        own = await async_own_addresses(self.hass)
+        self.own_macs = set(own.values())
+        return own
 
     def _report_changes(
         self,
