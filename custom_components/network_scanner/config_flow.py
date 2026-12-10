@@ -36,17 +36,21 @@ from homeassistant.util import dt as dt_util
 
 from .alerts import async_clear_alerts
 from .const import (
+    CONF_BACK_ALERT_AFTER,
     CONF_DEVICES,
     CONF_EXTRA_ARGUMENTS,
+    CONF_IGNORED_DEVICES,
     CONF_INACTIVE_AFTER,
     CONF_IP_RANGE,
     CONF_NOTIFY_DEVICES,
     CONF_SCAN_INTERVAL,
+    DEFAULT_BACK_ALERT_AFTER,
     DEFAULT_INACTIVE_AFTER,
     DEFAULT_IP_RANGE,
     DEFAULT_OPTIONS,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
+    MAX_BACK_ALERT_AFTER,
     MAX_INACTIVE_AFTER,
     MAX_SCAN_INTERVAL,
     MIN_INACTIVE_AFTER,
@@ -60,8 +64,10 @@ from .scanner import (
     InvalidTargetError,
     check_nmap_installed,
     merge_device_names,
+    merge_ignored,
     parse_device_list,
     parse_extra_arguments,
+    parse_ignored_list,
     parse_targets,
     range_unique_id,
     set_device_name,
@@ -98,6 +104,9 @@ def _seconds_selector(min_seconds: int, max_seconds: int) -> NumberSelector:
 OPTIONS_SCHEMA = vol.Schema(
     {
         **_DEVICES_FIELD,
+        vol.Optional(CONF_IGNORED_DEVICES): TextSelector(
+            TextSelectorConfig(multiline=True)
+        ),
         vol.Required(
             CONF_SCAN_INTERVAL, default=DEFAULT_SCAN_INTERVAL
         ): _seconds_selector(MIN_SCAN_INTERVAL, MAX_SCAN_INTERVAL),
@@ -111,6 +120,9 @@ OPTIONS_SCHEMA = vol.Schema(
                 multiple=True,
             )
         ),
+        vol.Required(
+            CONF_BACK_ALERT_AFTER, default=DEFAULT_BACK_ALERT_AFTER
+        ): _seconds_selector(0, MAX_BACK_ALERT_AFTER),
     }
 )
 
@@ -119,8 +131,14 @@ _NAME = "name"
 
 
 def _settings_values(options: Mapping[str, Any]) -> dict[str, Any]:
-    """Return the options as Settings shows them, with the grace period filled in."""
-    return {**options, CONF_INACTIVE_AFTER: inactive_after_seconds(options)}
+    """Return the options as Settings shows them, with defaults filled in."""
+    return {
+        **options,
+        CONF_INACTIVE_AFTER: inactive_after_seconds(options),
+        CONF_BACK_ALERT_AFTER: options.get(
+            CONF_BACK_ALERT_AFTER, DEFAULT_BACK_ALERT_AFTER
+        ),
+    }
 
 
 def device_label(device: RememberedDevice) -> str:
@@ -140,6 +158,21 @@ def _validate_ip_range(
     except InvalidTargetError as err:
         errors[CONF_IP_RANGE] = err.reason
         return None
+
+
+def _validate_ignored(
+    user_input: dict[str, Any], errors: dict[str, str], placeholders: dict[str, str]
+) -> str:
+    """Return the ignored devices text, recording an error if any line is invalid."""
+    text = user_input.get(CONF_IGNORED_DEVICES, "")
+    _, bad_lines = parse_ignored_list(text)
+    if bad_lines:
+        errors[CONF_IGNORED_DEVICES] = "invalid_ignored"
+        shown = ", ".join(str(line) for line in bad_lines[:_MAX_LINES_REPORTED])
+        if len(bad_lines) > _MAX_LINES_REPORTED:
+            shown += ", …"
+        placeholders["ignored_lines"] = shown
+    return text.strip()
 
 
 def _validate_devices(
@@ -329,6 +362,8 @@ class NetworkScannerOptionsFlow(OptionsFlowWithReload):
 
     # The device list the Settings form showed, to keep names saved meanwhile.
     _shown_devices: str | None = None
+    # The ignored list it showed, to keep devices ignored meanwhile.
+    _shown_ignored: str | None = None
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
@@ -347,6 +382,7 @@ class NetworkScannerOptionsFlow(OptionsFlowWithReload):
 
         if user_input is not None:
             devices = _validate_devices(user_input, errors, placeholders)
+            ignored = _validate_ignored(user_input, errors, placeholders)
             extra_arguments = user_input.get(CONF_EXTRA_ARGUMENTS, "").strip()
             try:
                 parse_extra_arguments(extra_arguments)
@@ -356,6 +392,12 @@ class NetworkScannerOptionsFlow(OptionsFlowWithReload):
                 current = self.config_entry.options.get(CONF_DEVICES, "")
                 if self._shown_devices is not None:
                     devices = merge_device_names(devices, self._shown_devices, current)
+                if self._shown_ignored is not None:
+                    ignored = merge_ignored(
+                        ignored,
+                        self._shown_ignored,
+                        self.config_entry.options.get(CONF_IGNORED_DEVICES, ""),
+                    )
                 return self.async_create_entry(
                     data={
                         CONF_DEVICES: devices,
@@ -363,11 +405,21 @@ class NetworkScannerOptionsFlow(OptionsFlowWithReload):
                         CONF_INACTIVE_AFTER: int(user_input[CONF_INACTIVE_AFTER]),
                         CONF_EXTRA_ARGUMENTS: extra_arguments,
                         CONF_NOTIFY_DEVICES: user_input.get(CONF_NOTIFY_DEVICES, []),
+                        CONF_IGNORED_DEVICES: ignored,
+                        CONF_BACK_ALERT_AFTER: int(
+                            user_input.get(
+                                CONF_BACK_ALERT_AFTER, DEFAULT_BACK_ALERT_AFTER
+                            )
+                        ),
                     }
                 )
 
         if self._shown_devices is None:
             self._shown_devices = self.config_entry.options.get(CONF_DEVICES, "")
+        if self._shown_ignored is None:
+            self._shown_ignored = self.config_entry.options.get(
+                CONF_IGNORED_DEVICES, ""
+            )
         return self.async_show_form(
             step_id="settings",
             data_schema=self.add_suggested_values_to_schema(
