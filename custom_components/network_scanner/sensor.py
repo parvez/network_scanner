@@ -13,8 +13,9 @@ from homeassistant.components.sensor import (
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.util import dt as dt_util
 
-from .const import ATTR_DEVICES
+from .const import ATTR_DEVICES, ATTR_ENTRIES
 from .coordinator import NetworkScannerConfigEntry, NetworkScannerCoordinator
 from .entity import NetworkScannerEntity
 
@@ -34,6 +35,7 @@ async def async_setup_entry(
             NetworkScannerDevicesSensor(coordinator),
             NetworkScannerInactiveDevicesSensor(coordinator),
             NetworkScannerLastScanSensor(coordinator),
+            NetworkScannerActivitySensor(coordinator),
         ]
     )
 
@@ -116,3 +118,31 @@ class NetworkScannerLastScanSensor(NetworkScannerEntity, SensorEntity):
         if self.coordinator.data is None:
             return None
         return self.coordinator.data.finished
+
+
+class NetworkScannerActivitySensor(NetworkScannerEntity, SensorEntity):
+    """When something last happened, with recent activity as an attribute."""
+
+    _attr_translation_key = "last_activity"
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+    _unrecorded_attributes = frozenset({ATTR_ENTRIES})
+
+    def __init__(self, coordinator: NetworkScannerCoordinator) -> None:
+        """Initialize the sensor."""
+        super().__init__(coordinator, "activity")
+
+    @property
+    def available(self) -> bool:
+        """Stay available: activity is remembered even when a scan fails."""
+        return True
+
+    @property
+    def native_value(self) -> datetime | None:
+        """Return when the newest activity happened."""
+        activity = self.coordinator.memory.activity
+        return dt_util.parse_datetime(activity[0]["time"]) if activity else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Return recent activity, newest first."""
+        return {ATTR_ENTRIES: self.coordinator.activity_entries()}

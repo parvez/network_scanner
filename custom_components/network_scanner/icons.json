@@ -14,12 +14,18 @@
       },
       "last_scan": {
         "default": "mdi:clock-check-outline"
+      },
+      "last_activity": {
+        "default": "mdi:history"
       }
     }
   },
   "services": {
     "name_device": {
       "service": "mdi:tag-edit-outline"
+    },
+    "ignore_device": {
+      "service": "mdi:eye-off-outline"
     }
   }
 }

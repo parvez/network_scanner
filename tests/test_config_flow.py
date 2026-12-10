@@ -16,8 +16,10 @@ from homeassistant.helpers import device_registry as dr
 
 from custom_components.network_scanner.config_flow import _async_suggest_ip_range
 from custom_components.network_scanner.const import (
+    CONF_BACK_ALERT_AFTER,
     CONF_DEVICES,
     CONF_EXTRA_ARGUMENTS,
+    CONF_IGNORED_DEVICES,
     CONF_INACTIVE_AFTER,
     CONF_IP_RANGE,
     CONF_NOTIFY_DEVICES,
@@ -440,6 +442,8 @@ async def test_options_flow(
         CONF_INACTIVE_AFTER: 1800,
         CONF_EXTRA_ARGUMENTS: "-T4  --host-timeout 5s",
         CONF_NOTIFY_DEVICES: [],
+        CONF_IGNORED_DEVICES: "",
+        CONF_BACK_ALERT_AFTER: 0,
     }
     coordinator = config_entry.runtime_data
     assert coordinator is not coordinator_before
@@ -465,6 +469,8 @@ async def test_options_flow_clear_fields(
         CONF_INACTIVE_AFTER: 1800,
         CONF_EXTRA_ARGUMENTS: "",
         CONF_NOTIFY_DEVICES: [],
+        CONF_IGNORED_DEVICES: "",
+        CONF_BACK_ALERT_AFTER: 0,
     }
 
 
@@ -814,3 +820,56 @@ async def test_settings_suggest_grace_for_long_interval(
     await hass.async_block_till_done(wait_background_tasks=True)
     result = await open_step(hass, config_entry, "settings")
     assert suggested(result)[CONF_INACTIVE_AFTER] == 7200
+
+
+async def test_settings_saves_ignored_and_back_alert(
+    hass: HomeAssistant, fake_nmap: FakeNmap, config_entry: MockConfigEntry
+) -> None:
+    """Ignored devices and the back alert time are saved and used."""
+    await setup_entry(hass, config_entry)
+    result = await open_step(hass, config_entry, "settings")
+    assert suggested(result)[CONF_BACK_ALERT_AFTER] == 0
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {
+            CONF_SCAN_INTERVAL: 900,
+            CONF_IGNORED_DEVICES: " aa:bb:cc:00:00:09;guest \n",
+            CONF_BACK_ALERT_AFTER: 86400,
+        },
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert config_entry.options[CONF_IGNORED_DEVICES] == "aa:bb:cc:00:00:09;guest"
+    assert config_entry.options[CONF_BACK_ALERT_AFTER] == 86400
+    assert config_entry.runtime_data.ignored == {"AA:BB:CC:00:00:09"}
+
+
+async def test_settings_rejects_invalid_ignored_line(
+    hass: HomeAssistant, fake_nmap: FakeNmap, config_entry: MockConfigEntry
+) -> None:
+    """A line that isn't a MAC address is an error, with its number."""
+    await setup_entry(hass, config_entry)
+    result = await open_step(hass, config_entry, "settings")
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {CONF_SCAN_INTERVAL: 900, CONF_IGNORED_DEVICES: "aa:bb:cc:00:00:09\nguest"},
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {CONF_IGNORED_DEVICES: "invalid_ignored"}
+    assert result["description_placeholders"]["ignored_lines"] == "2"
+
+
+async def test_settings_keeps_device_ignored_while_open(
+    hass: HomeAssistant, fake_nmap: FakeNmap, config_entry: MockConfigEntry
+) -> None:
+    """A device ignored from a phone while Settings was open stays ignored."""
+    await setup_entry(hass, config_entry)
+    result = await open_step(hass, config_entry, "settings")
+    await hass.services.async_call(
+        DOMAIN, "ignore_device", {"mac": "AA:BB:CC:00:00:09"}, blocking=True
+    )
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {CONF_SCAN_INTERVAL: 900}
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert config_entry.options[CONF_IGNORED_DEVICES] == "AA:BB:CC:00:00:09"
