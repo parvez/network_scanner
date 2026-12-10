@@ -17,6 +17,12 @@ CONF_SCAN_INTERVAL: Final = "scan_interval"
 CONF_EXTRA_ARGUMENTS: Final = "extra_arguments"
 # Phones (mobile_app device IDs) that get new-device alerts. Absent means none.
 CONF_NOTIFY_DEVICES: Final = "notify_devices"
+# Devices to hide everywhere: one MAC per line. Known devices win.
+CONF_IGNORED_DEVICES: Final = "ignored_devices"
+# Alert the phones when a device is back after at least this long (seconds).
+CONF_BACK_ALERT_AFTER: Final = "back_alert_after"
+DEFAULT_BACK_ALERT_AFTER: Final = 0  # off
+MAX_BACK_ALERT_AFTER: Final = 2592000  # 30 days
 
 DEFAULT_IP_RANGE: Final = "192.168.1.0/24"
 DEFAULT_SCAN_INTERVAL: Final = 900  # seconds (15 minutes)
@@ -65,9 +71,13 @@ ATTR_DEVICES: Final = "devices"
 
 # Fired the first time an entry sees a device that isn't in Known devices.
 EVENT_NEW_DEVICE: Final = "network_scanner_new_device"
+# Fired when a device that was inactive is found again, and when one leaves.
+EVENT_DEVICE_BACK: Final = "network_scanner_device_back"
+EVENT_DEVICE_LEFT: Final = "network_scanner_device_left"
 
 # The name_device action.
 SERVICE_NAME_DEVICE: Final = "name_device"
+SERVICE_IGNORE_DEVICE: Final = "ignore_device"
 ATTR_CONFIG_ENTRY_ID: Final = "config_entry_id"
 ATTR_MAC: Final = "mac"
 ATTR_NAME: Final = "name"
