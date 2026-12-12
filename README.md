@@ -2,6 +2,10 @@
 
 Network Scanner finds the devices on your local network with an nmap ping scan. It counts them, lists each one with its IP address, MAC address, vendor and hostname, and gives the devices you know a friendly name.
 
+![Example dashboard: counts of active and inactive devices, the last scan, and each device's status, response time and 24-hour uptime](https://raw.githubusercontent.com/parvez/network_scanner/main/docs/images/dashboard-example.png)
+
+*An example dashboard made from Network Scanner's sensors. Names and addresses are hidden.*
+
 > **Upgrading from 1.x?** Version 2.0 is configured entirely in the Home Assistant UI; `configuration.yaml` is no longer read. Your existing IP range and MAC mappings are moved over automatically, and `sensor.network_scanner` keeps its entity ID. **Don't add the integration again**: just delete the `network_scanner:` block from `configuration.yaml` and restart. See [Upgrading to 2.0](#upgrading-to-20).
 
 ## Features
