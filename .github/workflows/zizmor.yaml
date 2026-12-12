@@ -1,0 +1,31 @@
+name: Workflow security
+
+# zizmor checks the files in .github/ (workflows and Dependabot settings) for
+# security mistakes: unpinned actions, too many permissions, tokens left on
+# disk, unsafe use of untrusted text. The job fails if it finds any.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    # Weekly, to catch actions that become known-vulnerable without a change here.
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  zizmor:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run zizmor
+        uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
+        with:
+          advanced-security: false
+          # Pinned so a new zizmor release can't fail the check without a change here.
+          version: "1.33.1"
