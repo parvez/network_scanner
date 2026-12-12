@@ -1,0 +1,11 @@
+rules:
+  unpinned-uses:
+    config:
+      policies:
+        # Home Assistant's and HACS's own validators follow their branches on
+        # purpose, so new rules are checked as soon as they exist. They run
+        # with a read-only token and no stored credentials.
+        "home-assistant/actions/*": ref-pin
+        "hacs/action": ref-pin
+        # Everything else must be pinned to an exact commit.
+        "*": hash-pin
