@@ -591,8 +591,10 @@ pip install -r requirements_test.txt
 pytest
 ```
 
-`requirements_test.txt` tests against the newest Home Assistant that has a test package, currently 2026.10 (Python 3.14). `requirements_test_oldest.txt` tests against the oldest supported one, Home Assistant 2025.10 (Python 3.13). GitHub runs both for every change.
+`requirements_test.txt` tests against the newest Home Assistant that has a test package, currently 2026.10 (Python 3.14). `requirements_test_oldest.txt` tests against the oldest supported one, Home Assistant 2025.10 (Python 3.13). GitHub runs both for every change. Both files must ask for the same version of each package in `manifest.json`; `tests/test_requirements.py` checks this, so update all three together.
 
 ## Contributing
 
 Contributions are welcome. Please open an issue or pull request on [GitHub](https://github.com/parvez/network_scanner).
+
+To report a security problem, please don't open an issue; see [SECURITY.md](SECURITY.md).

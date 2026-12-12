@@ -1,0 +1,26 @@
+version: 2
+updates:
+  # The actions in .github/workflows, all in one weekly pull request.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    # Wait a week after a release, so a bad or hijacked one is likely caught
+    # and pulled before it reaches this repo.
+    cooldown:
+      default-days: 7
+    groups:
+      github-actions:
+        patterns: ["*"]
+
+  # Python packages in the requirements_test*.txt files: security fixes only.
+  # Routine version updates are off (limit 0) because they would also move
+  # requirements_test_oldest.txt off the oldest supported Home Assistant.
+  # Security updates aren't affected by the limit or the cooldown.
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
+    cooldown:
+      default-days: 7
