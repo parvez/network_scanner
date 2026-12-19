@@ -19,6 +19,7 @@ from homeassistant.config_entries import (
 )
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.selector import (
+    BooleanSelector,
     DeviceFilterSelectorConfig,
     DeviceSelector,
     DeviceSelectorConfig,
@@ -44,11 +45,13 @@ from .const import (
     CONF_IP_RANGE,
     CONF_NOTIFY_DEVICES,
     CONF_SCAN_INTERVAL,
+    CONF_TRACKERS,
     DEFAULT_BACK_ALERT_AFTER,
     DEFAULT_INACTIVE_AFTER,
     DEFAULT_IP_RANGE,
     DEFAULT_OPTIONS,
     DEFAULT_SCAN_INTERVAL,
+    DEFAULT_TRACKERS,
     DOMAIN,
     MAX_BACK_ALERT_AFTER,
     MAX_INACTIVE_AFTER,
@@ -123,6 +126,7 @@ OPTIONS_SCHEMA = vol.Schema(
         vol.Required(
             CONF_BACK_ALERT_AFTER, default=DEFAULT_BACK_ALERT_AFTER
         ): _seconds_selector(0, MAX_BACK_ALERT_AFTER),
+        vol.Required(CONF_TRACKERS, default=DEFAULT_TRACKERS): BooleanSelector(),
     }
 )
 
@@ -138,6 +142,7 @@ def _settings_values(options: Mapping[str, Any]) -> dict[str, Any]:
         CONF_BACK_ALERT_AFTER: options.get(
             CONF_BACK_ALERT_AFTER, DEFAULT_BACK_ALERT_AFTER
         ),
+        CONF_TRACKERS: options.get(CONF_TRACKERS, DEFAULT_TRACKERS),
     }
 
 
@@ -376,7 +381,7 @@ class NetworkScannerOptionsFlow(OptionsFlowWithReload):
     async def async_step_settings(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Change the device list, scan interval, nmap arguments and alert phones."""
+        """Change the device list, scan interval, nmap arguments, alerts and trackers."""
         errors: dict[str, str] = {}
         placeholders: dict[str, str] = {}
 
@@ -410,6 +415,9 @@ class NetworkScannerOptionsFlow(OptionsFlowWithReload):
                             user_input.get(
                                 CONF_BACK_ALERT_AFTER, DEFAULT_BACK_ALERT_AFTER
                             )
+                        ),
+                        CONF_TRACKERS: bool(
+                            user_input.get(CONF_TRACKERS, DEFAULT_TRACKERS)
                         ),
                     }
                 )

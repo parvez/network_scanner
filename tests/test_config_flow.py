@@ -24,6 +24,7 @@ from custom_components.network_scanner.const import (
     CONF_IP_RANGE,
     CONF_NOTIFY_DEVICES,
     CONF_SCAN_INTERVAL,
+    CONF_TRACKERS,
     DOMAIN,
 )
 
@@ -444,6 +445,7 @@ async def test_options_flow(
         CONF_NOTIFY_DEVICES: [],
         CONF_IGNORED_DEVICES: "",
         CONF_BACK_ALERT_AFTER: 0,
+        CONF_TRACKERS: True,
     }
     coordinator = config_entry.runtime_data
     assert coordinator is not coordinator_before
@@ -471,6 +473,7 @@ async def test_options_flow_clear_fields(
         CONF_NOTIFY_DEVICES: [],
         CONF_IGNORED_DEVICES: "",
         CONF_BACK_ALERT_AFTER: 0,
+        CONF_TRACKERS: True,
     }
 
 
@@ -842,6 +845,26 @@ async def test_settings_saves_ignored_and_back_alert(
     assert config_entry.options[CONF_IGNORED_DEVICES] == "aa:bb:cc:00:00:09;guest"
     assert config_entry.options[CONF_BACK_ALERT_AFTER] == 86400
     assert config_entry.runtime_data.ignored == {"AA:BB:CC:00:00:09"}
+
+
+async def test_settings_turn_trackers_off(
+    hass: HomeAssistant, fake_nmap: FakeNmap, config_entry: MockConfigEntry
+) -> None:
+    """Create presence trackers shows on until changed, and turning it off sticks."""
+    await setup_entry(hass, config_entry)
+    assert hass.states.get("device_tracker.brother_printer") is not None
+    result = await open_step(hass, config_entry, "settings")
+    assert suggested(result)[CONF_TRACKERS] is True
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {CONF_SCAN_INTERVAL: 900, CONF_TRACKERS: False}
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert config_entry.options[CONF_TRACKERS] is False
+    assert hass.states.get("device_tracker.brother_printer") is None
+
+    result = await open_step(hass, config_entry, "settings")
+    assert suggested(result)[CONF_TRACKERS] is False
 
 
 async def test_settings_rejects_invalid_ignored_line(

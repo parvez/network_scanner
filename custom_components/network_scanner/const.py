@@ -24,6 +24,10 @@ CONF_BACK_ALERT_AFTER: Final = "back_alert_after"
 DEFAULT_BACK_ALERT_AFTER: Final = 0  # off
 MAX_BACK_ALERT_AFTER: Final = 2592000  # 30 days
 
+# Whether each device in Known devices gets a device tracker.
+CONF_TRACKERS: Final = "trackers"
+DEFAULT_TRACKERS: Final = True
+
 DEFAULT_IP_RANGE: Final = "192.168.1.0/24"
 DEFAULT_SCAN_INTERVAL: Final = 900  # seconds (15 minutes)
 MIN_SCAN_INTERVAL: Final = 60

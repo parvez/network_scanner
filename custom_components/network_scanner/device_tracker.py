@@ -13,7 +13,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN
+from .const import CONF_TRACKERS, DEFAULT_TRACKERS, DOMAIN
 from .coordinator import NetworkScannerConfigEntry, NetworkScannerCoordinator
 
 # Scans run one at a time in the coordinator; entities only read results.
@@ -30,17 +30,29 @@ async def async_setup_entry(
     entry: NetworkScannerConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    """Track each named device, adding trackers as devices are named."""
+    """Track each named device, adding trackers as devices are named.
+
+    With Create presence trackers off, there are none.
+    """
     coordinator = entry.runtime_data
+    enabled = entry.options.get(CONF_TRACKERS, DEFAULT_TRACKERS)
 
     # Saving Settings reloads the entry: drop trackers of devices taken out
-    # of Known devices, rather than leave them unavailable forever.
+    # of Known devices, or all of them once trackers are turned off, rather
+    # than leave them unavailable forever.
     registry = er.async_get(hass)
-    wanted = {_unique_id(entry.entry_id, mac) for mac in coordinator.known_devices}
+    wanted = (
+        {_unique_id(entry.entry_id, mac) for mac in coordinator.known_devices}
+        if enabled
+        else set()
+    )
     for entity in er.async_entries_for_config_entry(registry, entry.entry_id):
         if entity.domain == Platform.DEVICE_TRACKER and entity.unique_id not in wanted:
             registry.async_remove(entity.entity_id)
     _async_remove_unused_devices(hass, entry.entry_id)
+
+    if not enabled:
+        return
 
     tracked: set[str] = set()
 
