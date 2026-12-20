@@ -13,6 +13,7 @@ Network Scanner finds the devices on your local network with an nmap ping scan. 
 - Scans one or more IPv4 ranges, in the background, as soon as Home Assistant starts, then on a schedule (every 15 minutes by default).
 - A **Scan now** button for an immediate scan.
 - A device list that names devices by MAC address.
+- **New in 3.3:** a setting to turn off the device trackers, for when another integration, such as your router's, already tracks your devices. See [Presence entities](#presence-entities).
 - **New in 3.2:**
   - A [presence entity](#presence-entities) for each named device: home or away, ready for people and automations.
   - Events, and optional phone alerts, when a device [comes back or leaves](#back-and-left-events).
@@ -74,10 +75,11 @@ Devices that aren't in the list show as `Unknown Device`, except Home Assistant'
 
 **Configure** opens a menu:
 
-- **Settings** changes the known devices, the [ignored devices](#ignoring-devices), the scan interval, **Mark inactive after**, extra nmap arguments, which phones get [new device alerts](#new-device-alerts), and **Alert when back after**. Saving applies the change and starts a new scan.
+- **Settings** changes the known devices, the [ignored devices](#ignoring-devices), the scan interval, **Mark inactive after**, extra nmap arguments, which phones get [new device alerts](#new-device-alerts), **Alert when back after**, and **Create presence trackers**. Saving applies the change and starts a new scan.
   - **Scan interval**: seconds between scans, from 60 to 86,400 (1 day). The default is 900 (15 minutes).
   - **Mark inactive after**: how many seconds a device can go unseen before it counts as [inactive](#active-and-inactive-devices), from 300 (5 minutes) to 86,400 (1 day). Until you set it, it's 1,800 (30 minutes) or twice the scan interval, whichever is longer. Keep it longer than the scan interval: at the scan interval or shorter, a device that misses a single scan shows as inactive.
   - **Alert when back after**: also alert the chosen phones when a device comes back after being away at least this many seconds, up to 2,592,000 (30 days). For example 86,400 for a day. 0, the default, turns these alerts off. See [Back and left events](#back-and-left-events).
+  - **Create presence trackers**: on by default, giving each device in **Known devices** a [device tracker](#presence-entities). Turn it off if another integration, such as your router's, already tracks your devices. Turning it off removes Network Scanner's trackers and takes them off any people. The device lists, alerts and events keep working.
 - **Name a new device** lists the unknown devices Network Scanner has seen, so you can name one without typing its MAC address.
 - **Reconfigure** (in the ⋮ menu) changes the IP range.
 
@@ -92,7 +94,7 @@ Extra nmap arguments are added after `-sn` (ping scan), for example `-T4 --host-
 | `sensor.network_scanner_last_activity` | When something last happened, with recent [activity](#activity) in its `entries` attribute. |
 | `sensor.network_scanner_last_scan` | When the last successful scan finished (diagnostic). |
 | `button.network_scanner_scan_now` | Starts a scan immediately. Use the `button.press` action to scan from an automation. |
-| `device_tracker.<name>` | One per device in **Known devices**: `home` while it's active, `not_home` otherwise. See [Presence entities](#presence-entities). |
+| `device_tracker.<name>` | One per device in **Known devices**, unless **Create presence trackers** is off: `home` while it's active, `not_home` otherwise. See [Presence entities](#presence-entities). |
 
 Only devices whose MAC address nmap can see are counted; that usually excludes the machine Home Assistant runs on.
 
@@ -136,7 +138,7 @@ Each device in **Known devices** gets a device tracker, such as `device_tracker.
   - **2026.12 and later:** each tracker has its own device under Network Scanner, with the tracker's name.
   - **2026.8 to 2026.11:** a tracker gets its own device under Network Scanner, with the tracker's name, if another integration already added a device with the same MAC address (a Shelly plug, a TV). Otherwise it has no device.
   - If you've renamed a tracker's device yourself, your name is kept, and Home Assistant shows it before the tracker's name. Home Assistant 2026.8 can also have copied a name you gave the other integration's device. To go back to just the tracker's name, open the device, tap ✏️ and clear its name.
-  - **Before 2026.8:** if another integration already added a device with the same MAC address, the tracker goes on that device, which then also lists Network Scanner.
+  - **Before 2026.8:** if another integration already added a device with the same MAC address, Network Scanner's tracker is added to that device, next to the other integration's entities, and the device then also lists Network Scanner.
 - Naming a device adds its tracker straight away. Removing a device from **Known devices** in **Settings** removes its tracker, and the tracker's own Network Scanner device if it has one. Before Home Assistant 2026.8, it takes Network Scanner off the other integration's device instead.
 - Until the first scan after a restart finishes, a tracker is:
   - `home` if its device was seen within **Mark inactive after**;
@@ -145,7 +147,13 @@ Each device in **Known devices** gets a device tracker, such as `device_tracker.
 
   If a scan fails, the trackers are unavailable until the next successful scan.
 
-Unknown devices don't get a tracker. Name them to track them.
+Unknown devices don't get a tracker. Name them to track them. With **Create presence trackers** off, no device gets one.
+
+### Devices another integration already tracks
+
+Network Scanner adds its own tracker even when another integration, such as a router integration, already tracks the same device. They are separate entities, and Network Scanner's follows its own lists, including the **Mark inactive after** grace period. If the other integration's tracker already has the name, Network Scanner's gets `_2` added to its entity ID, for example `device_tracker.brother_printer_2`.
+
+If you don't need Network Scanner's trackers, turn off **Configure > Settings > Create presence trackers**. That removes them all and takes them off any people. The device lists, alerts and events keep working. To keep only some, disable the others from each entity's settings instead.
 
 ## New device alerts
 
@@ -526,11 +534,15 @@ entities:
   - device_tracker.brother_printer
 ```
 
+## Upgrading to 3.3
+
+Nothing needs changing. **Create presence trackers** is a new setting under **Configure > Settings**. It's on, so your trackers stay until you turn it off.
+
 ## Upgrading to 3.2
 
 Nothing needs changing. What's new after updating:
 
-- **A device tracker for each device in Known devices**, enabled and named after the device. Remove them by removing the device from **Known devices**.
+- **A device tracker for each device in Known devices**, enabled and named after the device. Remove one by removing the device from **Known devices**, or, from 3.3, all of them with **Create presence trackers**.
 - **`sensor.network_scanner_last_activity`**, empty until something happens.
 - **New fields on every device** ([listed here](#device-fields)). Existing fields are unchanged, so dashboard cards keep working. The 24-hour history starts at the update, so `online_periods` and `uptime` cover less than a day at first.
 - **The new-device event and alert** also carry the matching Home Assistant device's details, and the alert has an **Ignore** button.
@@ -581,7 +593,8 @@ What carries over:
 - **No alert for a new device**: check that your phone is picked under **Configure > Settings > Send new-device alerts to**, and that notifications are allowed for the Home Assistant app. Each device alerts only the first time it's seen, never for devices found by the first scan after installing (or updating from a version before 2.1), and never for devices already in **Known devices**. Alerts arrive after the next scan, so press **Scan now** to check straight away.
 - **No back alert**: **Alert when back after** is 0 (off) until you set it, and back alerts go to the phones picked for new-device alerts. A device must have been inactive, and away at least that long. The first scan after a restart, a reload or saving Settings never sends one.
 - **A device that `nmap -sn` shows is missing from the list**: if it's the machine Home Assistant runs on, nmap reports it without a MAC address; it's often listed last, out of order. Since 3.2.1 Network Scanner adds it as **Home Assistant**, where Home Assistant runs on Linux and sees the real network interface (not in Docker on a Mac or Windows PC). Any other device without a MAC address is skipped; see the "can't see MAC addresses" entry above. If a device is only missing now and then, nmap missed it on that scan: a longer **Mark inactive after** keeps it in the active list meanwhile.
-- **A device tracker is missing**: only devices in **Known devices** get one. Name the device, from its alert or **Configure > Name a new device**.
+- **A device tracker is missing**: only devices in **Known devices** get one, and only while **Configure > Settings > Create presence trackers** is on. Name the device, from its alert or **Configure > Name a new device**.
+- **Two trackers for the same device, or entity IDs ending in `_2`**: another integration, often a router integration, already tracks those devices, and Network Scanner adds its own. Turn off **Configure > Settings > Create presence trackers**, or disable the ones you don't want. See [Devices another integration already tracks](#devices-another-integration-already-tracks).
 - **A device you ignored still shows**: it's also in **Known devices**, which always wins. Remove it from there.
 - **A device shows inactive while it's on**: it isn't answering scans, which phones with their Wi-Fi asleep often do. Raise **Configure > Settings > Mark inactive after**, and keep it longer than the scan interval.
 - **Scans take a long time**: scan a smaller range, or add `-T4 --host-timeout 5s` under **Configure > Settings > Extra nmap arguments**.

@@ -23,7 +23,12 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import async_get_platforms
 from homeassistant.util import dt as dt_util
 
-from custom_components.network_scanner.const import CONF_DEVICES, CONF_IP_RANGE, DOMAIN
+from custom_components.network_scanner.const import (
+    CONF_DEVICES,
+    CONF_IP_RANGE,
+    CONF_TRACKERS,
+    DOMAIN,
+)
 
 from .conftest import FakeNmap, rescan, setup_entry
 from .test_activity import leave_and_return
@@ -384,6 +389,70 @@ async def test_removed_tracker_unlinks_other_device(
     )
     await hass.config_entries.async_reload(config_entry.entry_id)
     await hass.async_block_till_done(wait_background_tasks=True)
+    registry = dr.async_get(hass)
+    assert registry.async_get(device.id) is not None
+    if SINGLE_ENTRY_DEVICES:
+        assert registry.async_get(tracker_device) is None
+    else:
+        assert config_entry.entry_id not in registry.async_get(device.id).config_entries
+
+
+async def setup_without_trackers(hass: HomeAssistant, entry: MockConfigEntry) -> None:
+    """Set up an entry with Create presence trackers turned off."""
+    entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, CONF_TRACKERS: False}
+    )
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+
+async def test_no_trackers_when_turned_off(
+    hass: HomeAssistant, fake_nmap: FakeNmap, config_entry: MockConfigEntry
+) -> None:
+    """With Create presence trackers off, Known devices get no tracker.
+
+    The device lists still name them.
+    """
+    await setup_without_trackers(hass, config_entry)
+    assert trackers(hass, config_entry) == []
+    assert hass.states.get(TRACKER) is None
+    devices = hass.states.get("sensor.network_scanner_devices").attributes["devices"]
+    assert {d["mac"]: d["name"] for d in devices}[PRINTER] == "Brother Printer"
+
+
+async def test_naming_adds_no_tracker_when_turned_off(
+    hass: HomeAssistant, fake_nmap: FakeNmap, config_entry: MockConfigEntry
+) -> None:
+    """Naming a device while trackers are off doesn't add one."""
+    await setup_without_trackers(hass, config_entry)
+    await hass.services.async_call(
+        DOMAIN, "name_device", {"mac": PHONE, "name": "Ana's phone"}, blocking=True
+    )
+    await hass.async_block_till_done()
+    assert trackers(hass, config_entry) == []
+    assert hass.states.get("device_tracker.ana_s_phone") is None
+
+
+async def test_turning_trackers_off_removes_them(
+    hass: HomeAssistant, fake_nmap: FakeNmap, config_entry: MockConfigEntry
+) -> None:
+    """Turning Create presence trackers off leaves no tracker behind.
+
+    Each tracker's own device is removed (Home Assistant 2026.8+), or Network
+    Scanner is taken off the other integration's device (earlier versions).
+    """
+    device = add_registry_device(hass, PRINTER)
+    await setup_entry(hass, config_entry)
+    [entity] = trackers(hass, config_entry)
+    tracker_device = entity.device_id
+    hass.config_entries.async_update_entry(
+        config_entry, options={**config_entry.options, CONF_TRACKERS: False}
+    )
+    await hass.config_entries.async_reload(config_entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert trackers(hass, config_entry) == []
+    assert hass.states.get(TRACKER) is None
     registry = dr.async_get(hass)
     assert registry.async_get(device.id) is not None
     if SINGLE_ENTRY_DEVICES:
