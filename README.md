@@ -1,5 +1,7 @@
 # Home Assistant Network Scanner Integration
 
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](https://github.com/the-shop/mitnc/blob/main/LICENSE)
+
 Network Scanner finds the devices on your local network with an nmap ping scan. It counts them, lists each one with its IP address, MAC address, vendor and hostname, and gives the devices you know a friendly name.
 
 ![Example dashboard: counts of active and inactive devices, the last scan, and each device's status, response time and 24-hour uptime](https://raw.githubusercontent.com/parvez/network_scanner/main/docs/images/dashboard-example.png)
