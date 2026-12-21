@@ -2,6 +2,3 @@
 # one is tested with requirements_test_oldest.txt.
 pytest-homeassistant-custom-component==0.13.375
 python-nmap==0.7.1
-# habluetooth 10 dropped recover_adapter, which this test package's Bluetooth
-# mock still patches, so every test errors. Hold it at 9 until that is fixed.
-habluetooth==9.0.0
