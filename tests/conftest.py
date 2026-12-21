@@ -8,6 +8,7 @@ import threading
 from typing import Any
 from unittest.mock import patch
 
+import habluetooth.util
 import nmap
 import pytest
 from pytest_homeassistant_custom_component.common import (
@@ -26,6 +27,22 @@ from custom_components.network_scanner.const import (
     CONF_SCAN_INTERVAL,
     DOMAIN,
 )
+
+# habluetooth 10 swapped recover_adapter for recover_adapter_with_result, but
+# the Bluetooth mock in pytest-homeassistant-custom-component 0.13.375 still
+# patches the old name, so every test errored. Give it the old name to patch,
+# and mock the new one below. Remove both once a newer test package includes
+# Home Assistant's fix (home-assistant/core#199287).
+if not hasattr(habluetooth.util, "recover_adapter"):
+    habluetooth.util.recover_adapter = habluetooth.util.recover_adapter_with_result
+
+
+@pytest.fixture(autouse=True, scope="session")
+def mock_bluetooth_recovery() -> Generator[None]:
+    """Stop real Bluetooth adapter resets on habluetooth 10, as on 9."""
+    with patch("habluetooth.util.recover_adapter_with_result", create=True):
+        yield
+
 
 IP_RANGE = "192.168.1.0/24"
 
