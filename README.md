@@ -81,6 +81,7 @@ Devices that aren't in the list show as `Unknown Device`, except Home Assistant'
   - **Alert when back after**: also alert the chosen phones when a device comes back after being away at least this many seconds, up to 2,592,000 (30 days). For example 86,400 for a day. 0, the default, turns these alerts off. See [Back and left events](#back-and-left-events).
   - **Create presence trackers**: on by default, giving each device in **Known devices** a [device tracker](#presence-entities). Turn it off if another integration, such as your router's, already tracks your devices. Turning it off removes Network Scanner's trackers and takes them off any people. The device lists, alerts and events keep working.
 - **Name a new device** lists the unknown devices Network Scanner has seen, so you can name one without typing its MAC address.
+- **Forget devices** deletes the unknown devices you pick from that list. See [Forgetting devices](#forgetting-devices).
 - **Reconfigure** (in the ⋮ menu) changes the IP range.
 
 Extra nmap arguments are added after `-sn` (ping scan), for example `-T4 --host-timeout 5s` to speed up scans of large ranges. Options that read or write files or run scripts aren't allowed.
@@ -297,6 +298,12 @@ There are three ways to ignore a device:
   ```
 
 The alert button and the action take effect at once, and clear the device's alerts from every phone.
+
+## Forgetting devices
+
+**Configure > Forget devices** lists every unknown device Network Scanner remembers. Tick the ones to delete, such as old visitors' phones, and submit. They're removed at once, with their activity, and their alerts are cleared from every phone. The other devices and your settings stay as they are. This can't be undone.
+
+A forgotten device that's still on your network, or joins it again, is new: the next scan lists it and alerts you. To hide a device for good, [ignore it](#ignoring-devices) instead. To forget a named device, first remove it from **Known devices** in **Settings**.
 
 ## Activity
 

@@ -132,6 +132,7 @@ OPTIONS_SCHEMA = vol.Schema(
 
 _DEVICE = "device"
 _NAME = "name"
+_DEVICES = "devices"
 
 
 def _settings_values(options: Mapping[str, Any]) -> dict[str, Any]:
@@ -147,7 +148,7 @@ def _settings_values(options: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def device_label(device: RememberedDevice) -> str:
-    """Describe a remembered device for the Name a new device list."""
+    """Describe a remembered device for the lists of unknown devices."""
     # get_age refuses times in the future, which a clock change could produce.
     age = dt_util.get_age(min(device.last_seen, dt_util.utcnow()))
     parts = [device.vendor, device.hostname, device.ip, device.mac, f"seen {age} ago"]
@@ -360,7 +361,7 @@ class NetworkScannerConfigFlow(ConfigFlow, domain=DOMAIN):
 
 
 class NetworkScannerOptionsFlow(OptionsFlowWithReload):
-    """Change the settings, or name a device the scanner has found.
+    """Change the settings, or name or forget devices the scanner has found.
 
     Saving reloads the entry, which starts a fresh scan with the new settings.
     """
@@ -375,7 +376,7 @@ class NetworkScannerOptionsFlow(OptionsFlowWithReload):
     ) -> ConfigFlowResult:
         """Choose what to change."""
         return self.async_show_menu(
-            step_id="init", menu_options=["settings", "name_device"]
+            step_id="init", menu_options=["settings", "name_device", "forget_devices"]
         )
 
     async def async_step_settings(
@@ -495,5 +496,57 @@ class NetworkScannerOptionsFlow(OptionsFlowWithReload):
         return self.async_show_form(
             step_id="name_device",
             data_schema=self.add_suggested_values_to_schema(schema, user_input or {}),
+            errors=errors,
+        )
+
+    async def async_step_forget_devices(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Delete single unknown devices from the scanner's memory."""
+        entry = self.config_entry
+        if entry.state is not ConfigEntryState.LOADED:
+            return self.async_abort(reason="no_devices_to_forget")
+        coordinator = entry.runtime_data
+        # No limit: the oldest devices are the likeliest to be forgotten.
+        unknown = coordinator.memory.unknown_devices(
+            coordinator.known_devices.keys()
+            | coordinator.ignored
+            | coordinator.own_macs,
+            limit=None,
+        )
+        if not unknown:
+            return self.async_abort(reason="no_devices_to_forget")
+
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            if macs := user_input[_DEVICES]:
+                await coordinator.async_forget_devices(macs)
+                for mac in macs:
+                    self.hass.async_create_background_task(
+                        async_clear_alerts(self.hass, entry, mac),
+                        f"{DOMAIN} clear alert {mac}",
+                    )
+                # The options are unchanged, so this doesn't reload or rescan.
+                return self.async_create_entry(data=dict(entry.options))
+            errors[_DEVICES] = "no_devices_picked"
+
+        return self.async_show_form(
+            step_id="forget_devices",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(_DEVICES, default=[]): SelectSelector(
+                        SelectSelectorConfig(
+                            options=[
+                                SelectOptionDict(
+                                    value=device.mac, label=device_label(device)
+                                )
+                                for device in unknown
+                            ],
+                            multiple=True,
+                            mode=SelectSelectorMode.LIST,
+                        )
+                    ),
+                }
+            ),
             errors=errors,
         )
