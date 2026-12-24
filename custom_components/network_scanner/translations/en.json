@@ -44,7 +44,8 @@
         "title": "Network Scanner options",
         "menu_options": {
           "settings": "Settings",
-          "name_device": "Name a new device"
+          "name_device": "Name a new device",
+          "forget_devices": "Forget devices"
         }
       },
       "settings": {
@@ -80,16 +81,25 @@
         "data_description": {
           "name": "Can't contain ; or line breaks."
         }
+      },
+      "forget_devices": {
+        "title": "Forget devices",
+        "description": "Pick the unknown devices to delete from Network Scanner's memory, along with their activity. This can't be undone. A device that's still on your network comes back as new after the next scan; to hide it for good, add it to Ignored devices in Settings.",
+        "data": {
+          "devices": "Devices to forget"
+        }
       }
     },
     "error": {
       "invalid_devices": "These lines aren't in `MAC;name;type` form or have an invalid MAC address: {lines}",
       "invalid_arguments": "These arguments have unbalanced quotes, or include an option that reads or writes files or runs scripts.",
       "invalid_name": "Enter a name without ; or line breaks.",
-      "invalid_ignored": "These lines aren't a valid MAC address: {ignored_lines}"
+      "invalid_ignored": "These lines aren't a valid MAC address: {ignored_lines}",
+      "no_devices_picked": "Pick at least one device."
     },
     "abort": {
-      "no_unknown_devices": "There are no unknown devices to name. Devices show up here after a scan finds them."
+      "no_unknown_devices": "There are no unknown devices to name. Devices show up here after a scan finds them.",
+      "no_devices_to_forget": "There are no unknown devices to forget."
     }
   },
   "entity": {

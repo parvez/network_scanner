@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 import logging
@@ -518,6 +519,24 @@ class NetworkScannerCoordinator(DataUpdateCoordinator[ScanResult]):
                 }
             )
         return entries
+
+    async def async_forget_devices(self, macs: Collection[str]) -> None:
+        """Delete devices from the memory and the lists now, without scanning again."""
+        await self.memory.async_forget(macs)
+        self._scanned = [
+            device for device in self._scanned if device["mac"] not in macs
+        ]
+        # Nor should the next scan report them as having left.
+        if self._baseline is not None:
+            self._baseline = replace(
+                self._baseline,
+                devices=[
+                    device
+                    for device in self._baseline.devices
+                    if device["mac"] not in macs
+                ],
+            )
+        self.async_apply_known_devices(self.known_devices)
 
     @callback
     def async_apply_ignored(self, ignored: set[str]) -> None:

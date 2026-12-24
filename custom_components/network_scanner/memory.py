@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Container
+from collections.abc import Collection, Container
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any, NotRequired, TypedDict
@@ -201,7 +201,7 @@ class DeviceMemory:
         return None if self._history_since is None else _parse(self._history_since)
 
     def unknown_devices(
-        self, known: Container[str], limit: int = MAX_NAMEABLE_DEVICES
+        self, known: Container[str], limit: int | None = MAX_NAMEABLE_DEVICES
     ) -> list[RememberedDevice]:
         """Return remembered devices not in ``known``, most recently seen first."""
         devices = [
@@ -231,6 +231,18 @@ class DeviceMemory:
     def __len__(self) -> int:
         """Return how many devices have been seen."""
         return len(self._devices)
+
+    async def async_forget(self, macs: Collection[str]) -> None:
+        """Delete devices and their activity, and save right away.
+
+        A forgotten device that a later scan finds is new again.
+        """
+        if self._closed:
+            return
+        for mac in macs:
+            self._devices.pop(mac, None)
+        self._activity = [entry for entry in self._activity if entry["mac"] not in macs]
+        await self.async_save()
 
     async def async_save(self) -> None:
         """Write the memory now, replacing any pending delayed write."""

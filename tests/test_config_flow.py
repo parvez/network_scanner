@@ -518,7 +518,7 @@ async def open_step(hass: HomeAssistant, entry: MockConfigEntry, step_id: str) -
     """Open Configure and pick a step from its menu."""
     result = await hass.config_entries.options.async_init(entry.entry_id)
     assert result["type"] is FlowResultType.MENU
-    assert result["menu_options"] == ["settings", "name_device"]
+    assert result["menu_options"] == ["settings", "name_device", "forget_devices"]
     return await hass.config_entries.options.async_configure(
         result["flow_id"], {"next_step_id": step_id}
     )
