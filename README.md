@@ -13,6 +13,7 @@ Network Scanner finds the devices on your local network with an nmap ping scan. 
 - Scans one or more IPv4 ranges, in the background, as soon as Home Assistant starts, then on a schedule (every 15 minutes by default).
 - A **Scan now** button for an immediate scan.
 - A device list that names devices by MAC address.
+- **New in 3.5:** up-to-date vendor names when macwho is installed. See [Vendor names from macwho](#vendor-names-from-macwho).
 - **New in 3.4:** delete single unknown devices Network Scanner remembers. See [Forgetting devices](#forgetting-devices).
 - **New in 3.3:** a setting to turn off the device trackers, for when another integration, such as your router's, already tracks your devices. See [Presence entities](#presence-entities).
 - **New in 3.2:**
@@ -556,6 +557,10 @@ hours_to_show: 24
 entities:
   - device_tracker.brother_printer
 ```
+
+## Upgrading to 3.5
+
+Nothing needs changing. Vendor names change only if you install [macwho](#vendor-names-from-macwho).
 
 ## Upgrading to 3.4
 
