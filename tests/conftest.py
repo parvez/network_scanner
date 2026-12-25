@@ -27,6 +27,7 @@ from custom_components.network_scanner.const import (
     CONF_SCAN_INTERVAL,
     DOMAIN,
 )
+from custom_components.network_scanner.mdns import Service
 
 # habluetooth 10 swapped recover_adapter for recover_adapter_with_result, but
 # the Bluetooth mock in pytest-homeassistant-custom-component 0.13.375 still
@@ -118,6 +119,21 @@ def own_addresses() -> Generator[dict[str, str]]:
         _own_addresses,
     ):
         yield addresses
+
+
+@pytest.fixture(autouse=True)
+def announced(mock_async_zeroconf: Any) -> Generator[list[Service]]:
+    """The services the network announces: none unless a test adds some."""
+    services: list[Service] = []
+
+    async def _find_services(hass: Any) -> list[Service]:
+        return list(services)
+
+    with patch(
+        "custom_components.network_scanner.coordinator.async_find_services",
+        _find_services,
+    ):
+        yield services
 
 
 @pytest.fixture

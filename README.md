@@ -13,6 +13,7 @@ Network Scanner finds the devices on your local network with an nmap ping scan. 
 - Scans one or more IPv4 ranges, in the background, as soon as Home Assistant starts, then on a schedule (every 15 minutes by default).
 - A **Scan now** button for an immediate scan.
 - A device list that names devices by MAC address.
+- **New in 3.6:** the services each device announces, such as AirPlay, HomeKit, printing or Z-Wave JS, with their names, ports and details. See [Services](#services).
 - **New in 3.5:** up-to-date vendor names when macwho is installed. See [Vendor names from macwho](#vendor-names-from-macwho).
 - **New in 3.4:** delete single unknown devices Network Scanner remembers. See [Forgetting devices](#forgetting-devices).
 - **New in 3.3:** a setting to turn off the device trackers, for when another integration, such as your router's, already tracks your devices. See [Presence entities](#presence-entities).
@@ -141,10 +142,36 @@ Every device in both lists has:
 - `in_latest_scan`: `true` if the latest scan found it. `false` for a device kept active by the grace period, and for inactive devices.
 - `response_time`: how long the device took to answer the latest scan, in milliseconds, as nmap measured it. `null` if the latest scan didn't find it or nmap didn't report a time.
 - `manufacturer`, `model`, `ha_name`, `kind`: from the Home Assistant device that has the same MAC address, added by any integration (Shelly, Cast, a router integration and so on). `ha_name` is its name in Home Assistant. `kind` is worked out from its entities: Camera, Media player, Thermostat, Vacuum, Lock, Alarm, Cover, Fan, Light, Switch or Sensor. All `null` when Home Assistant has no device with that MAC address.
+- `services`: what the device announces on the network, or an empty list. See [Services](#services).
 - `online_periods`: when the device was active during the last 24 hours, as a list of `[start, end]` times, oldest first. An active device's last period ends at the latest scan.
 - `uptime`: the percentage of the last 24 hours the device was active, to one decimal. It counts from when the device was first seen, or from updating to 3.2, if that was less than 24 hours ago. `null` for a named device that has never been seen.
 
 Naming a device from a phone alert or with the `network_scanner.name_device` action moves it between the lists straight away. Naming it under **Configure** (**Name a new device** or **Settings**) takes effect once the scan that saving starts has finished. If a scan fails, both sensors are unavailable until the next successful scan.
+
+## Services
+
+Many devices announce what they offer with mDNS, also known as Bonjour, Zeroconf or Avahi: a TV announces AirPlay, a printer announces printing. During each scan, Network Scanner listens for these and adds them to the device with the same IP address. There's nothing to set up, and it uses Home Assistant's own Zeroconf, so no other program is needed.
+
+Each device's `services` field is a list, sorted by label. Every service has:
+
+| Field | Example |
+|---|---|
+| `type` | `_zwave-js-server._tcp` |
+| `label` | `Z-Wave JS server`; a type without a known label shows its own name, such as `something-new` |
+| `name` | `1234567890` |
+| `host` | `1234567890.local` |
+| `addresses` | `["192.168.1.15"]`, IPv4 first, then IPv6 |
+| `port` | `8092` |
+| `details` | everything else the device shares (its TXT record), such as `serverVersion: 3.13.0`. Values that aren't text are shown as hex. |
+
+See [Services cards](#services-cards) for ways to show them.
+
+- Only devices that announce themselves have services. Many phones and simple smart plugs don't.
+- Announcements usually don't cross VLANs, unless your router repeats them (often called mDNS repeater or reflector). Docker needs host networking.
+- Listening takes at least 6 seconds and runs alongside nmap, so a scan of a small network takes a little longer than before.
+- A service that a scan doesn't hear stays listed for **Mark inactive after** seconds, since devices don't always answer.
+- `details` can include IDs that identify a device. They're removed from the diagnostics download, but check before you share a screenshot.
+- If listening fails, the scan carries on without services.
 
 ## Presence entities
 
@@ -530,6 +557,57 @@ columns:
 - **Times and bars** refresh when the sensors update, which is at each scan.
 - **Inactive IP column:** it shows the last address seen, or "—" for a device that has never been seen.
 
+### Services cards
+
+These show the [services](#services) devices announce. Both work with what's in the sensor already.
+
+**Everything, by device.** Tap a device to open it. It needs no custom cards:
+
+```yaml
+type: markdown
+title: Services
+content: |
+  {% for device in state_attr('sensor.network_scanner_devices', 'devices') or [] if device.services %}
+  <details>
+  <summary><b>{{ (device.name if device.name != 'Unknown Device' else device.services[0].name) | e }}</b> · {{ device.ip }} · {{ device.services | map(attribute='label') | unique | join(', ') | e }}</summary>
+  <ul>
+  {% for service in device.services %}
+  <li><b>{{ service.label | e }}</b>: {{ service.name | e }}<br>{{ service.host | e }}, port {{ service.port }} ({{ service.type | e }})
+  {% for key, value in service.details.items() %}<br><code>{{ key | e }}{{ ' = ' ~ value | e if value is not none }}</code>{% endfor %}</li>
+  {% endfor %}
+  </ul>
+  </details>
+  {% else %}
+  No services found.
+  {% endfor %}
+```
+
+**A searchable table.** This needs the [Flex Table](https://github.com/custom-cards/flex-table-card) card:
+
+```yaml
+type: custom:flex-table-card
+title: Services
+enable_search: true
+entities:
+  include: sensor.network_scanner_devices
+columns:
+  - name: Device
+    data: devices
+    modify: >-
+      '<b>' + (x.name === 'Unknown Device' && x.services.length ? x.services[0].name : x.name).replace(/</g, '&lt;')
+      + '</b><br><small>' + x.ip + '</small>'
+  - name: Services
+    data: devices
+    modify: >-
+      x.services.map(s => s.label.replace(/</g, '&lt;') + ' <small>:' + s.port + '</small>').join('<br>') || '—'
+```
+
+**On the [compact table](#compact-layout-for-phones).** To add a line of services there, put this in the **Details** column, just before the line that starts with `+ '<br><small style="color:'`:
+
+```yaml
+      + (x.services.length ? '<br><small>' + [...new Set(x.services.map(s => s.label))].join(' · ').replace(/</g, '&lt;') + '</small>' : '')
+```
+
 ### Activity card
 
 ```yaml
@@ -557,6 +635,10 @@ hours_to_show: 24
 entities:
   - device_tracker.brother_printer
 ```
+
+## Upgrading to 3.6
+
+Nothing needs changing. Every device has a new `services` field; existing fields are unchanged, so dashboard cards keep working.
 
 ## Upgrading to 3.5
 

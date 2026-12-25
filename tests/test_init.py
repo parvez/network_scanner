@@ -80,6 +80,7 @@ async def test_setup_and_first_scan(
         "model": None,
         "ha_name": None,
         "kind": None,
+        "services": [],
         "online_periods": [[seen, seen]],
         "uptime": 100.0,
     }

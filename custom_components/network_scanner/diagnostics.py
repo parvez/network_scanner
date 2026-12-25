@@ -11,8 +11,19 @@ from .const import CONF_DEVICES, CONF_IGNORED_DEVICES
 from .coordinator import NetworkScannerConfigEntry
 
 # Device names and MAC addresses identify people's devices; IPs and vendors
-# are kept because they're what's needed to debug a scan.
-TO_REDACT = {CONF_DEVICES, CONF_IGNORED_DEVICES, "mac", "name", "hostname", "ha_name"}
+# are kept because they're what's needed to debug a scan. A service's host,
+# addresses (IPv6 ones can contain the MAC) and details can identify it too.
+TO_REDACT = {
+    CONF_DEVICES,
+    CONF_IGNORED_DEVICES,
+    "mac",
+    "name",
+    "hostname",
+    "ha_name",
+    "host",
+    "addresses",
+    "details",
+}
 
 
 async def async_get_config_entry_diagnostics(

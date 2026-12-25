@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Collection
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
@@ -32,6 +33,7 @@ from .const import (
     UPTIME_WINDOW,
     inactive_after_seconds,
 )
+from .mdns import Service, async_find_services
 from .memory import ActivityEntry, DeviceMemory, RememberedDevice
 from .own_device import async_own_addresses
 from .recognition import recognize
@@ -113,6 +115,10 @@ class NetworkScannerCoordinator(DataUpdateCoordinator[ScanResult]):
         self.inactive_after = timedelta(seconds=inactive_after_seconds(entry.options))
         # The latest scan's devices, to rebuild the lists when names change.
         self._scanned: list[dict[str, Any]] = []
+        # The services each MAC announced, by type and name, with when they were
+        # last heard. Not every scan hears them all, so they're kept as long as
+        # a device that skips scans is.
+        self._services: dict[str, dict[tuple[str, str], tuple[datetime, Service]]] = {}
         # MACs of Home Assistant's own machine, as found at the latest scan.
         self.own_macs: set[str] = set()
         # The last result of a scan that saw MAC addresses, to compare the next
@@ -125,14 +131,18 @@ class NetworkScannerCoordinator(DataUpdateCoordinator[ScanResult]):
 
     async def _async_update_data(self) -> ScanResult:
         """Run a scan in the executor and match the results to known devices."""
+        listening = asyncio.create_task(async_find_services(self.hass))
         try:
             hosts = await self.hass.async_add_executor_job(self.scanner.scan)
+            services = await listening
         except (nmap.PortScannerError, nmap.PortScannerTimeout, OSError) as err:
             raise UpdateFailed(
                 translation_domain=DOMAIN,
                 translation_key="scan_failed",
                 translation_placeholders={"error": str(err)},
             ) from err
+        finally:
+            listening.cancel()
 
         # nmap lists the machine it runs on without a MAC address; take it from
         # the network interface instead.
@@ -159,6 +169,7 @@ class NetworkScannerCoordinator(DataUpdateCoordinator[ScanResult]):
             self.inactive_after,
             previous.finished if previous is not None else None,
         )
+        self._record_services(services, devices, finished)
         self._report_new_devices(devices, new_macs)
         self._scanned = devices
         active, inactive = self._build_lists(devices, finished)
@@ -174,6 +185,35 @@ class NetworkScannerCoordinator(DataUpdateCoordinator[ScanResult]):
             )
             self._baseline = result
         return result
+
+    def _record_services(
+        self, services: list[Service], devices: list[dict[str, Any]], now: datetime
+    ) -> None:
+        """Match announced services to devices by IP address, and drop old ones."""
+        mac_by_ip = {device["ip"]: device["mac"] for device in devices}
+        heard: dict[tuple[str, str], set[str]] = {}
+        for service in services:
+            macs = {mac_by_ip[ip] for ip in service.addresses if ip in mac_by_ip}
+            for mac in macs:
+                self._services.setdefault(mac, {})[service.key] = (now, service)
+            if macs:
+                heard[service.key] = macs
+        for mac, known in list(self._services.items()):
+            self._services[mac] = {
+                key: (seen, service)
+                for key, (seen, service) in known.items()
+                # A service that moved to another device isn't on this one now.
+                if mac in heard.get(key, {mac}) and now - seen <= self.inactive_after
+            }
+            if not self._services[mac]:
+                del self._services[mac]
+
+    def _services_of(self, mac: str) -> list[dict[str, Any]]:
+        """Return the services a device announces, sorted by label and name."""
+        services = [
+            service.as_dict() for _, service in self._services.get(mac, {}).values()
+        ]
+        return sorted(services, key=lambda service: (service["label"], service["name"]))
 
     def _build_lists(
         self, scanned: list[dict[str, Any]], now: datetime
@@ -253,12 +293,13 @@ class NetworkScannerCoordinator(DataUpdateCoordinator[ScanResult]):
         in_latest_scan: bool = False,
         response_time: float | None = None,
     ) -> dict[str, Any]:
-        """Return the fields added in 3.2: history, the scan, recognition."""
+        """Return the fields added since 3.2: history, recognition, services."""
         return {
             "first_seen": _seen_at(remembered.first_seen) if remembered else None,
             "in_latest_scan": in_latest_scan,
             "response_time": response_time,
             **recognize(self.hass, mac),
+            "services": self._services_of(mac),
             **self._history(remembered, status, now),
         }
 
@@ -523,6 +564,8 @@ class NetworkScannerCoordinator(DataUpdateCoordinator[ScanResult]):
     async def async_forget_devices(self, macs: Collection[str]) -> None:
         """Delete devices from the memory and the lists now, without scanning again."""
         await self.memory.async_forget(macs)
+        for mac in macs:
+            self._services.pop(mac, None)
         self._scanned = [
             device for device in self._scanned if device["mac"] not in macs
         ]
