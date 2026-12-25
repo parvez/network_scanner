@@ -13,6 +13,7 @@ Network Scanner finds the devices on your local network with an nmap ping scan. 
 - Scans one or more IPv4 ranges, in the background, as soon as Home Assistant starts, then on a schedule (every 15 minutes by default).
 - A **Scan now** button for an immediate scan.
 - A device list that names devices by MAC address.
+- **New in 3.7:** three [dashboard cards](#dashboard-cards) included, ready to add with no other downloads.
 - **New in 3.6:** the services each device announces, such as AirPlay, HomeKit, printing or Z-Wave JS, with their names, ports and details. See [Services](#services).
 - **New in 3.5:** up-to-date vendor names when macwho is installed. See [Vendor names from macwho](#vendor-names-from-macwho).
 - **New in 3.4:** delete single unknown devices Network Scanner remembers. See [Forgetting devices](#forgetting-devices).
@@ -363,7 +364,51 @@ A forgotten device that's still on your network, or joins it again, is new: the 
 
 The same three events also appear in Home Assistant's **Logbook**, for example *Living room TV is back after 3 days (192.168.1.20)*. Entries of devices you ignore are left out.
 
+## Dashboard cards
+
+Network Scanner comes with three cards. Edit a dashboard, choose **Add card**, search for `Network Scanner` and pick one. There's nothing else to install, and everything is set in the card's own form.
+
+![The three cards: tiles with the number of active and inactive devices and a scan button; the device list with a printer opened to show its services; and the activity timeline](https://raw.githubusercontent.com/parvez/network_scanner/main/docs/images/cards.png)
+
+*Sample devices.*
+
+- **Tiles:** how many devices are active and inactive, and when the last scan was. Tap **Active** or **Inactive** to switch the Devices card on the same page, and **Scan** to scan now.
+- **Devices:** every device with an icon, its status and its last 24 hours. Tap **Show** to see the [services](#services) it announces. Search covers names, addresses, vendors and services, in the tab you're on.
+- **Activity:** new, returning and departed devices, by day.
+
+The cards find Network Scanner's sensors by themselves, even if you've renamed them. If you scan several networks, they're shown together unless you pick one.
+
+| Option | Cards | Description |
+|---|---|---|
+| `title` | Devices, Activity | A title above the card. |
+| `max_height` | Devices, Activity | Height in pixels after which the list scrolls. `0` for no limit. The default is 600 for Devices and 400 for Activity. |
+| `default_tab` | Devices | `active` (the default) or `inactive`. |
+| `show_tabs`, `show_search` | Devices | `false` to hide the tabs or the search box. |
+| `max_events` | Activity | How many events to show, up to 50. The default is 30. |
+| `network` | All | The device ID of one Network Scanner entry, if you scan several networks. Easiest to pick in the form. |
+
+In YAML:
+
+```yaml
+type: custom:network-scanner-summary-card
+```
+
+```yaml
+type: custom:network-scanner-devices-card
+max_height: 500
+```
+
+```yaml
+type: custom:network-scanner-activity-card
+title: Activity
+max_height: 300
+```
+
+If a card doesn't appear, or looks out of date after an update, refresh the page without the cache (Ctrl+Shift+R, or Cmd+Shift+R on a Mac). In the Home Assistant app, close and reopen it, or reset the frontend cache in the app's settings.
+
 ## Displaying devices
+
+To design your own, use the sensors' attributes with other cards. These are examples to start from.
 
 Entity IDs below are for a new install. If you upgraded from 1.x, your sensor is still `sensor.network_scanner`.
 
@@ -773,10 +818,10 @@ A timeline of new, returning and departed devices, by day. It also needs the [Fl
 ```yaml
 type: custom:flex-table-card
 title: Activity
-max_height: 460px
 entities:
   include: ^sensor\.network_scanner_last_activity$
 css:
+  ha-card > div: 'max-height: 460px; overflow-y: auto;'
   thead: 'display: none;'
   table: 'width: 100%; padding: 0 16px 12px; border-spacing: 0;'
   tr td: 'padding: 0;'
@@ -858,6 +903,10 @@ hours_to_show: 24
 entities:
   - device_tracker.brother_printer
 ```
+
+## Upgrading to 3.7
+
+Nothing needs changing. The [dashboard cards](#dashboard-cards) are available after a restart and a page refresh. Cards you made yourself keep working.
 
 ## Upgrading to 3.6
 
