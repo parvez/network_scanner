@@ -1,10 +1,10 @@
 {
   "domain": "network_scanner",
   "name": "Network Scanner",
-  "after_dependencies": ["mobile_app"],
+  "after_dependencies": ["frontend", "mobile_app"],
   "codeowners": ["@parvez"],
   "config_flow": true,
-  "dependencies": ["network", "zeroconf"],
+  "dependencies": ["http", "network", "zeroconf"],
   "documentation": "https://github.com/parvez/network_scanner",
   "integration_type": "service",
   "iot_class": "local_polling",

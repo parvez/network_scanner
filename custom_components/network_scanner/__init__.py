@@ -18,6 +18,7 @@ from homeassistant.helpers import (
 from homeassistant.helpers.typing import ConfigType
 
 from .alerts import async_listen_for_new_devices
+from .cards import async_setup_cards
 from .const import (
     CONF_DEVICES,
     CONF_EXTRA_ARGUMENTS,
@@ -61,6 +62,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Set up the Network Scanner integration."""
     async_setup_services(hass)
     async_setup_reply_listener(hass)
+    await async_setup_cards(hass)
     return True
 
 
