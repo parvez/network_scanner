@@ -82,7 +82,10 @@ async def async_setup_entry(
     try:
         # Creating the scanner runs `nmap -V`, which blocks.
         scanner = await hass.async_add_executor_job(
-            NmapScanner, entry.data[CONF_IP_RANGE], extra_arguments
+            NmapScanner,
+            entry.data[CONF_IP_RANGE],
+            extra_arguments,
+            hass.config.config_dir,
         )
     except nmap.PortScannerError as err:
         raise ConfigEntryError(

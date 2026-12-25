@@ -32,6 +32,21 @@ Network Scanner finds the devices on your local network with an nmap ping scan. 
 
 - Home Assistant 2025.10 or later.
 - The `nmap` program. Home Assistant OS and the official container image include it. nmap only reports MAC addresses when it runs as root on the same local network as the devices, which is the case on Home Assistant OS.
+- Optional: [`macwho`](#vendor-names-from-macwho), for up-to-date vendor names.
+
+## Vendor names from macwho
+
+nmap's vendor list is only as new as your nmap. If [macwho](https://github.com/parvez/macwho) 0.2.0 or later is installed, Network Scanner uses its vendor names, and keeps nmap's for any device macwho can't name. Nothing changes without it.
+
+It isn't included. Put it on the `PATH`, or in your Home Assistant configuration folder as `macwho`. On Home Assistant OS, run this in a terminal add-on:
+
+```sh
+cd /config
+case $(uname -m) in x86_64) arch=amd64 ;; aarch64) arch=arm64 ;; *) arch=armv7 ;; esac
+curl -fL -o macwho https://github.com/parvez/macwho/releases/latest/download/macwho-linux-$arch && chmod +x macwho
+```
+
+The next scan uses it; no restart is needed. macwho goes online once a day to get its list. The list is downloaded; your MAC addresses are not sent anywhere.
 
 ## Installation
 
@@ -507,7 +522,7 @@ columns:
 - **NEW** marks devices first seen in the last 24 hours.
 - **Type pill:** the type you gave a device in **Known devices**, such as *Printer*.
 - **Status:** green "Online · 3 h" for devices the latest scan found; amber "Seen 12 min ago" for devices kept active by the grace period; red for inactive devices. Response times show after the status when nmap reports one.
-- **Brand:** the brand and model from Home Assistant's own device, if there is one with the same MAC address, otherwise nmap's vendor. An unknown device that Home Assistant knows shows its Home Assistant name above the MAC address.
+- **Brand:** the brand and model from Home Assistant's own device, if there is one with the same MAC address, otherwise the vendor from macwho or nmap. An unknown device that Home Assistant knows shows its Home Assistant name above the MAC address.
 - **Uptime bar:** the last 24 hours, left to right; green while the device was active.
 - **Sorting:** the hidden `ip` column pads each part of the address with zeros, so `192.168.1.9` sorts before `192.168.1.10`. The inactive table has no `sort_by`, so it keeps the sensor's order, most recently seen first.
 - **Hostnames:** `.replace(/</g, '&lt;')` keeps an unusual hostname reported by a device from breaking the layout.

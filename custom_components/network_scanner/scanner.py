@@ -7,7 +7,7 @@ executor only.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import ipaddress
 import itertools
 import re
@@ -18,6 +18,7 @@ from xml.etree import ElementTree
 
 import nmap
 
+from . import macwho
 from .const import MAX_ADDRESSES, SCAN_TIMEOUT
 
 # Always a ping scan: the integration discovers hosts, it never port scans.
@@ -362,8 +363,14 @@ class NmapScanner:
     isn't installed.
     """
 
-    def __init__(self, targets: str, extra_arguments: list[str]) -> None:
-        """Initialize the scanner."""
+    def __init__(
+        self, targets: str, extra_arguments: list[str], config_dir: str | None = None
+    ) -> None:
+        """Initialize the scanner.
+
+        ``config_dir`` is where to look for macwho when it isn't on PATH.
+        """
+        self._config_dir = config_dir
         self._targets = targets
         self._arguments = shlex.join([*BASE_ARGUMENTS, *extra_arguments])
         self._nmap = nmap.PortScanner()
@@ -415,7 +422,21 @@ class NmapScanner:
                     )
                 )
         hosts.sort(key=_ip_sort_key)
-        return hosts
+        return self._with_macwho_vendors(hosts)
+
+    def _with_macwho_vendors(self, hosts: list[ScannedHost]) -> list[ScannedHost]:
+        """Prefer macwho's vendor names, if it is installed."""
+        macs = [host.mac for host in hosts if host.mac]
+        # Looked up each scan, so installing it needs no restart.
+        if not macs or self._config_dir is None:
+            return hosts
+        if (path := macwho.find(self._config_dir)) is None:
+            return hosts
+        names = macwho.vendors(path, macs)
+        return [
+            replace(host, vendor=names[host.mac]) if host.mac in names else host
+            for host in hosts
+        ]
 
 
 def check_nmap_installed() -> bool:
