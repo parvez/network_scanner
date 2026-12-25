@@ -117,6 +117,7 @@ async def test_named_device_goes_inactive_after_grace(
             "model": None,
             "ha_name": None,
             "kind": None,
+            "services": [],
             "online_periods": [[first.isoformat(timespec="seconds")] * 2],
             "uptime": 0.0,
         }

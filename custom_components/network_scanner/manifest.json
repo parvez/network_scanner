@@ -4,7 +4,7 @@
   "after_dependencies": ["mobile_app"],
   "codeowners": ["@parvez"],
   "config_flow": true,
-  "dependencies": ["network"],
+  "dependencies": ["network", "zeroconf"],
   "documentation": "https://github.com/parvez/network_scanner",
   "integration_type": "service",
   "iot_class": "local_polling",
