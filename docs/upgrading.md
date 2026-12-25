@@ -2,6 +2,10 @@
 
 What changed in each version. You can update straight to the newest one.
 
+## Upgrading to 3.8
+
+Nothing needs changing. The Devices card has **Name it** and **Ignore** buttons on unknown devices, which only administrators see. Turn them off in the card's settings if you don't want them. After updating, refresh the page without the cache.
+
 ## Upgrading to 3.7
 
 Nothing needs changing. The [dashboard cards](https://github.com/parvez/network_scanner#dashboard-cards) are available after a restart and a page refresh. Cards you made yourself keep working.
