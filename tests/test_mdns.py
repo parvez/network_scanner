@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Generator
 from datetime import timedelta
 import socket
+import threading
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -145,8 +146,11 @@ async def test_failed_scan_stops_listening(
     await setup_entry(hass, config_entry)
     fake_nmap.scan_error = nmap.PortScannerError("no")
     never = hass.loop.create_future()
+    # nmap fails only once listening has started, so there is something to stop.
+    fake_nmap.release = threading.Event()
 
     async def _listen(hass: Any) -> list[Service]:
+        fake_nmap.release.set()
         return await never
 
     with patch(
