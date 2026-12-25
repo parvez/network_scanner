@@ -24,7 +24,7 @@
 
 ### 📱 Know when something new joins
 
-Get an alert on your phone the first time an unknown device appears, and answer it with a name or **Ignore**. You can also be told when a device comes back after being away. [Set up alerts](https://github.com/parvez/network_scanner/blob/main/docs/alerts.md#phone-alerts)
+Get an alert on your phone the first time an unknown device appears, and answer it with a name or **Ignore**. Missed it? Do the same from the dashboard. You can also be told when a device comes back after being away. [Set up alerts](https://github.com/parvez/network_scanner/blob/main/docs/alerts.md#phone-alerts)
 
 ### 🔎 See what each device really is
 
@@ -46,14 +46,14 @@ Ignore visitors' phones, forget old devices, and let a grace period stop sleepin
 
 <a name="services-cards"></a>
 
-Edit a dashboard, choose **Add card** and search for `Network Scanner`. If you see two tabs, use **By card**.
+Edit a dashboard, choose **Add card** and search for `Network Scanner`. If you see two tabs, use **By card**, or pick a Network Scanner sensor under **By entity** and look under **Community**.
 
 ![The Add card window with a search for "network", showing previews of the Activity, Devices and Tiles cards](https://raw.githubusercontent.com/parvez/network_scanner/main/docs/images/add-card.png)
 
 | Card | What it shows |
 |---|---|
 | **Tiles** | Active and inactive counts, and a button to scan now. Tap a count to switch the Devices card. |
-| **Devices** | Every device with an icon, status, 24-hour history and services, in active and inactive tabs with search. |
+| **Devices** | Every device with an icon, status, 24-hour history and services, in active and inactive tabs with search. **Name it** and **Ignore** buttons on unknown devices. |
 | **Activity** | A timeline of new, returning and departed devices. |
 
 They follow your theme and fit on a phone:
@@ -80,8 +80,8 @@ Copy `custom_components/network_scanner` into the `custom_components` folder of 
 
 **Good first steps**
 
-1. Add the [dashboard cards](#dashboard-cards).
-2. Go to **Settings > Devices & services > Network Scanner > Configure**. Use **Name a new device** to name what it found, and **Settings** to pick the phones that get alerts.
+1. Add the [dashboard cards](#dashboard-cards), then use **Name it** on the devices you recognize.
+2. Go to **Settings > Devices & services > Network Scanner > Configure**. Under **Settings**, pick the phones that get alerts.
 
 ### Requirements
 

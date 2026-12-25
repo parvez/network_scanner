@@ -417,6 +417,13 @@ class DevicesCard extends NetworkScannerCard {
     .uptime b, .uptime i { position: absolute; top: 0; bottom: 0; }
     .uptime b { right: 0; background: color-mix(in srgb, ${RED} 45%, var(--card-background-color)); }
     .uptime i { background: ${GREEN}; }
+    .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin: 5px 0 0 50px; font-size: 12px; }
+    .actions button { color: var(--primary-color); font-weight: 500; padding: 3px 0; }
+    .actions button[data-do="ignore"], .actions button[data-do="cancel"] { color: var(--secondary-text-color); }
+    .actions button:disabled { opacity: .5; cursor: default; }
+    .actions input { flex: 1 1 150px; max-width: 280px; }
+    .actions .note { flex: 1 1 100%; color: var(--secondary-text-color); }
+    .actions .error { flex: 1 1 100%; color: var(--error-color, ${RED}); }
     details { margin-left: 50px; }
     summary { cursor: pointer; list-style: none; border-radius: 6px; }
     summary::-webkit-details-marker { display: none; }
@@ -439,12 +446,20 @@ class DevicesCard extends NetworkScannerCard {
       max-height: 260px; overflow: auto; }
     dt { color: var(--secondary-text-color); overflow-wrap: anywhere; }
     dd { margin: 0; overflow-wrap: anywhere; }
+    .info .mono { white-space: nowrap; }
     @container (max-width: 480px) { .device > details { margin-left: 0; } dl { grid-template-columns: minmax(60px, 35%) minmax(0, 1fr); } }
+    @container (max-width: 340px) {
+      .top { grid-template-columns: 38px minmax(0, 1fr); gap: 4px 12px; }
+      .status { grid-column: 2; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
+      .uptime { flex: 1 1 100%; }
+    }
   `;
 
   layout() {
     this._open = this._open || new Set();
     this._rows = new Map();
+    // The device being named or ignored: {mac, mode, value, error, busy}.
+    this._edit = undefined;
     const button = (id, name) =>
       `<button class="tab" role="tab" data-tab="${id}">${name} <span></span></button>`;
     const tabs = this._config.show_tabs !== false
@@ -463,9 +478,22 @@ class DevicesCard extends NetworkScannerCard {
       const button = event.target.closest(".tab");
       if (button) tab.show(button.dataset.tab);
     });
-    root.querySelector("input")?.addEventListener("input", () => this.render());
+    root.querySelector(".bar input")?.addEventListener("input", () => this.render());
+    const devices = root.querySelector(".devices");
+    devices.addEventListener("click", (event) => {
+      const button = event.target.closest("[data-do]");
+      if (button) this.act(button.dataset.do, button.closest(".device").dataset.mac);
+    });
+    devices.addEventListener("input", (event) => {
+      if (this._edit && event.target.matches(".actions input")) this._edit.value = event.target.value;
+    });
+    devices.addEventListener("keydown", (event) => {
+      if (!event.target.matches(".actions input") || event.isComposing) return;
+      if (event.key === "Enter") this.act("save", this._edit.mac);
+      if (event.key === "Escape") this.act("cancel", this._edit.mac);
+    });
     // "toggle" doesn't bubble, so catch it on the way down.
-    root.querySelector(".devices").addEventListener("toggle", (event) => {
+    devices.addEventListener("toggle", (event) => {
       const { key } = event.target.dataset;
       if (event.target.open) this._open.add(key);
       else if (event.target.isConnected) this._open.delete(key);
@@ -482,7 +510,7 @@ class DevicesCard extends NetworkScannerCard {
       button.querySelector("span").textContent = all.filter((d) => isActive(d) === active).length;
     }
 
-    const search = (this.$("input")?.value || "").trim().toLowerCase();
+    const search = (this.$(".bar input")?.value || "").trim().toLowerCase();
     const devices = all
       .filter((device) => isActive(device) === (shown === "active"))
       .filter((device) => !search || this.searchText(device).includes(search));
@@ -497,6 +525,81 @@ class DevicesCard extends NetworkScannerCard {
       (search ? `No ${shown} device matches your search.` : `No ${shown} devices.`);
   }
 
+  /** Handle the buttons under a device. */
+  async act(what, mac) {
+    if (this._edit?.busy) return;
+    if (what === "name" || what === "ignore") {
+      const device = readDevices(this._hass, this._entities).find((d) => d.mac === mac);
+      // Start from the name it goes by now, unless that's nothing useful.
+      const name = device ? deviceName(device) : "";
+      this._edit = { mac, mode: what, value: name === "Unknown Device" ? "" : name };
+      this.render();
+      const field = this.$(".actions input") || this.$('.actions [data-do="confirm"]');
+      field?.focus();
+      field?.select?.();
+      return;
+    }
+    if (what === "cancel") {
+      this._edit = undefined;
+      this.render();
+      this.focusRow(mac);
+      return;
+    }
+    const edit = this._edit;
+    if (!edit) return;
+    const name = edit.value.trim();
+    if (edit.mode === "name" && (!name || name.includes(";"))) {
+      edit.error = "Enter a name without a semicolon (;).";
+      this.render();
+      return;
+    }
+    edit.busy = true;
+    edit.error = undefined;
+    this.render();
+    try {
+      if (edit.mode === "name") {
+        await this._hass.callService("network_scanner", "name_device", { mac, name }, undefined, false);
+      } else {
+        await this._hass.callService("network_scanner", "ignore_device", { mac }, undefined, false);
+      }
+      this._edit = undefined;
+    } catch (err) {
+      edit.busy = false;
+      edit.error = err?.message || "That didn't work. Try again.";
+    }
+    this.render();
+    this.focusRow(mac);
+  }
+
+  /** Keep the keyboard where it was after a device's buttons are redrawn. */
+  focusRow(mac) {
+    const row = this._rows.get(mac)?.element;
+    row?.querySelector(".actions input, .actions button")?.focus();
+  }
+
+  actions(device) {
+    // Names are saved in Network Scanner's settings, which only administrators can change.
+    if (this._config.show_actions === false || !this._hass.user?.is_admin) return "";
+    const unknown = isUnknown(device);
+    const edit = this._edit?.mac === device.mac ? this._edit : undefined;
+    const button = (what, text) =>
+      `<button data-do="${what}"${edit?.busy ? " disabled" : ""}>${text}</button>`;
+    const error = edit?.error ? `<span class="error" role="alert">${esc(edit.error)}</span>` : "";
+    if (edit?.mode === "name") {
+      // The typed text isn't part of the row, so typing doesn't redraw it.
+      return `<div class="actions"><input aria-label="Name" placeholder="Name" maxlength="100"${edit.busy ? " disabled" : ""}>` +
+        `${button("save", edit.busy ? "Saving…" : "Save")}${button("cancel", "Cancel")}${error}</div>`;
+    }
+    if (edit?.mode === "ignore") {
+      return '<div class="actions"><span class="note">Hide this device from the lists, alerts and activity? ' +
+        "You can undo this under Configure &gt; Settings.</span>" +
+        `${button("confirm", edit.busy ? "Ignoring…" : "Ignore it")}${button("cancel", "Cancel")}${error}</div>`;
+    }
+    return unknown
+      ? `<div class="actions">${button("name", "Name it")}${button("ignore", "Ignore")}</div>`
+      : "";
+  }
+
   /** Update only the rows that changed, so open details and focus survive a scan. */
   showRows(devices) {
     const list = this.$(".devices");
@@ -509,10 +612,14 @@ class DevicesCard extends NetworkScannerCard {
         const template = document.createElement("template");
         template.innerHTML = html;
         const element = template.content.firstElementChild;
+        const field = element.querySelector(".actions input");
+        if (field) field.value = this._edit.value;
+        const typing = field && row?.element.contains(this.shadowRoot.activeElement);
         if (row) {
           if (place === row.element) place = element;
           row.element.replaceWith(element);
         }
+        if (typing) queueMicrotask(() => field.focus());
         row = { html, element };
       }
       if (row.element === place) place = place.nextElementSibling;
@@ -542,7 +649,7 @@ class DevicesCard extends NetworkScannerCard {
     const labels = [...new Map(services.map((service) => [service.label, service])).values()];
     const isNew = device.first_seen && Date.now() - new Date(device.first_seen) < DAY;
     return (
-      `<div class="device" style="--c:${deviceColor(device)}"><div class="top">` +
+      `<div class="device" data-mac="${esc(device.mac)}" style="--c:${deviceColor(device)}"><div class="top">` +
       `<div class="pic">${symbol ? icon(symbol) : esc((brand !== "Unknown" ? brand : device.name)[0]?.toUpperCase())}</div>` +
       `<div class="info"><span class="name">${esc(deviceName(device))}</span>` +
       (isNew ? '<span class="pill new">NEW</span>' : "") +
@@ -550,6 +657,7 @@ class DevicesCard extends NetworkScannerCard {
       `<div class="sub">${esc(device.ip || "No IP address yet")} · ${esc(brand)}</div>` +
       (device.vendor && device.vendor !== brand ? `<div class="sub">${esc(device.vendor)}</div>` : "") +
       `<div class="sub mono">${esc(device.mac)}</div></div>${this.status(device)}</div>` +
+      this.actions(device) +
       (services.length
         ? this.details(
             device.mac,
@@ -582,7 +690,7 @@ class DevicesCard extends NetworkScannerCard {
     }));
     const uptime = device.uptime == null ? "" : ` title="Online ${Number(device.uptime)}% of the last 24 hours"`;
     return (
-      `<div class="status"><span class="dot" style="background:${color}"></span>${esc(text)}` +
+      `<div class="status"><span><span class="dot" style="background:${color}"></span>${esc(text)}</span>` +
       (device.response_time != null ? `<div class="sub">${esc(device.response_time)} ms</div>` : "") +
       `<div class="uptime"${uptime}>${bar.join("")}</div></div>`
     );
@@ -624,6 +732,7 @@ class DevicesCard extends NetworkScannerCard {
       MAX_HEIGHT,
       { name: "show_tabs", default: true, selector: { boolean: {} } },
       { name: "show_search", default: true, selector: { boolean: {} } },
+      { name: "show_actions", default: true, selector: { boolean: {} } },
       NETWORK,
     ]);
   }
@@ -718,12 +827,14 @@ const LABELS = {
   max_height: "Maximum height of the list",
   show_tabs: "Show the tabs",
   show_search: "Show the search box",
+  show_actions: "Name and ignore unknown devices",
   max_events: "Number of events",
   network: "Network",
 };
 const HELP = {
   max_height: "The list scrolls when it's taller. 0 for no limit.",
   show_tabs: "You can hide them if you use the Network Scanner tiles, which switch this list too.",
+  show_actions: "Adds buttons to unknown devices. Only administrators see them.",
   max_events: "Network Scanner keeps the newest 50.",
   network: "Leave empty for every network you scan.",
 };
@@ -745,10 +856,25 @@ const CARDS = [
     "A timeline of new, returning and departed devices."],
 ];
 
+// Which cards to suggest when someone picks one of the integration's entities.
+const SUGGEST = {
+  "network-scanner-summary-card": KINDS,
+  "network-scanner-devices-card": ["devices", "inactive_devices"],
+  "network-scanner-activity-card": ["last_activity"],
+};
+
 window.customCards = window.customCards || [];
 for (const [type, card, name, description] of CARDS) {
   // After an update an open page can load a second version; the first one stays.
   if (customElements.get(type)) continue;
   customElements.define(type, card);
-  window.customCards.push({ type, name, description, preview: true, documentationURL: DOCS });
+  window.customCards.push({
+    type, name, description, preview: true, documentationURL: DOCS,
+    getEntitySuggestion: (hass, entityId) => {
+      const entity = hass.entities?.[entityId];
+      return entity?.platform === "network_scanner" && SUGGEST[type].includes(entity.translation_key)
+        ? { config: { type: `custom:${type}`, ...card.getStubConfig() } }
+        : null;
+    },
+  });
 }

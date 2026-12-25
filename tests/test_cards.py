@@ -14,7 +14,11 @@ from homeassistant.core import HomeAssistant
 from homeassistant.setup import async_setup_component
 
 from custom_components.network_scanner.cards import CARDS_FILE, CARDS_URL
-from custom_components.network_scanner.const import DOMAIN
+from custom_components.network_scanner.const import (
+    DOMAIN,
+    SERVICE_IGNORE_DEVICE,
+    SERVICE_NAME_DEVICE,
+)
 
 INTEGRATION = Path(__file__).parent.parent / "custom_components" / "network_scanner"
 SOURCE = (INTEGRATION / "www" / CARDS_FILE).read_text()
@@ -51,3 +55,9 @@ def test_cards_find_the_real_entities() -> None:
         "entity"
     ]
     assert set(kinds) == set(entity["sensor"]) | set(entity["button"])
+
+
+def test_cards_use_the_real_actions() -> None:
+    """The buttons on unknown devices call the integration's own actions."""
+    called = set(re.findall(rf'callService\("{DOMAIN}", "(\w+)"', SOURCE))
+    assert called == {SERVICE_NAME_DEVICE, SERVICE_IGNORE_DEVICE}
