@@ -76,28 +76,34 @@ async def test_alert_sent(
     ]
 
 
-def test_alert_message_uses_ha_name() -> None:
+async def test_alert_message_uses_ha_name(
+    hass: HomeAssistant, integration: None
+) -> None:
     """A device Home Assistant knows is shown by its Home Assistant name first."""
     assert alert_message(
+        hass,
         {
             "ha_name": "Living room light",
             "vendor": "Espressif Inc.",
             "hostname": "",
             "ip": "192.168.1.47",
             "mac": "24:0A:C4:12:34:56",
-        }
+        },
     ) == ("Living room light · Espressif Inc. · 192.168.1.47\n24:0A:C4:12:34:56")
 
 
-def test_alert_message_with_hostname() -> None:
+async def test_alert_message_with_hostname(
+    hass: HomeAssistant, integration: None
+) -> None:
     """The hostname sits between the vendor and the IP address when there is one."""
     assert alert_message(
+        hass,
         {
             "vendor": "Apple",
             "hostname": "Annas-iPhone",
             "ip": "192.168.1.23",
             "mac": "AA:BB:CC:00:00:23",
-        }
+        },
     ) == ("Apple · Annas-iPhone · 192.168.1.23\nAA:BB:CC:00:00:23")
 
 

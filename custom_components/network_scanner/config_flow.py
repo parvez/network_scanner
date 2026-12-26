@@ -58,6 +58,7 @@ from .const import (
     MAX_SCAN_INTERVAL,
     MIN_INACTIVE_AFTER,
     MIN_SCAN_INTERVAL,
+    UNKNOWN_VENDOR,
     inactive_after_seconds,
 )
 from .coordinator import NetworkScannerConfigEntry
@@ -77,6 +78,7 @@ from .scanner import (
     target_addresses,
     validate_device_name,
 )
+from .texts import format_duration, text
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -147,11 +149,14 @@ def _settings_values(options: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
-def device_label(device: RememberedDevice) -> str:
+def device_label(hass: HomeAssistant, device: RememberedDevice) -> str:
     """Describe a remembered device for the lists of unknown devices."""
-    # get_age refuses times in the future, which a clock change could produce.
-    age = dt_util.get_age(min(device.last_seen, dt_util.utcnow()))
-    parts = [device.vendor, device.hostname, device.ip, device.mac, f"seen {age} ago"]
+    age = int((dt_util.utcnow() - device.last_seen).total_seconds())
+    seen = text(hass, "seen_ago", duration=format_duration(hass, age))
+    vendor = device.vendor
+    if vendor == UNKNOWN_VENDOR:
+        vendor = text(hass, "unknown_vendor")
+    parts = [vendor, device.hostname, device.ip, device.mac, seen]
     return " · ".join(part for part in parts if part)
 
 
@@ -483,7 +488,7 @@ class NetworkScannerOptionsFlow(OptionsFlowWithReload):
                     SelectSelectorConfig(
                         options=[
                             SelectOptionDict(
-                                value=device.mac, label=device_label(device)
+                                value=device.mac, label=device_label(self.hass, device)
                             )
                             for device in unknown
                         ],
@@ -538,7 +543,8 @@ class NetworkScannerOptionsFlow(OptionsFlowWithReload):
                         SelectSelectorConfig(
                             options=[
                                 SelectOptionDict(
-                                    value=device.mac, label=device_label(device)
+                                    value=device.mac,
+                                    label=device_label(self.hass, device),
                                 )
                                 for device in unknown
                             ],

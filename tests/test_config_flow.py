@@ -570,7 +570,7 @@ async def test_name_device_step(
     options = selector_options(result, "device")
     assert options[0] == {
         "value": NEW_MAC,
-        "label": "Espressif Inc. · 192.168.1.47 · 24:0A:C4:12:34:56 · seen 0 seconds ago",
+        "label": "Espressif Inc. · 192.168.1.47 · 24:0A:C4:12:34:56 · seen 1 min ago",
     }
     assert {option["value"] for option in options} == {
         NEW_MAC,
