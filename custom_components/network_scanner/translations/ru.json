@@ -3,88 +3,88 @@
     "step": {
       "user": {
         "title": "Добавить сеть для сканирования",
-        "description": "Network Scanner finds the devices on a network with an nmap ping scan. You can change the device list, scan interval and nmap options later under **Configure**.",
+        "description": "Network Scanner обнаруживает устройства в сети с помощью ping-сканирования через nmap. Впоследствии вы можете изменить список устройств, интервал сканирования и параметры nmap в разделе **Configure** (Настройка).",
         "data": {
-          "ip_range": "IP range",
-          "devices": "Known devices"
+          "ip_range": "Диапазон IP-адресов",
+          "devices": "Известные устройства"
         },
         "data_description": {
-          "ip_range": "One or more IPv4 ranges separated by spaces, for example `192.168.1.0/24` or `192.168.1.1-254 10.0.0.0/24`. Up to 65,536 addresses.",
-          "devices": "Optional. One device per line as `MAC;name;type`, for example `bc:14:14:f1:81:1b;Brother Printer;Printer`. Lines starting with `#` are ignored."
+          "ip_range": "Один или несколько диапазонов IPv4, разделенных пробелами, например `192.168.1.0/24` или `192.168.1.1-254 10.0.0.0/24`. До 65 536 адресов.",
+          "devices": "Необязательно. По одному устройству в строке в формате `MAC;name;type`, например: `bc:14:14:f1:81:1b;Brother Printer;Printer`. Строки, начинающиеся с символа `#`, игнорируются."
         }
       },
       "reconfigure": {
-        "title": "Change the IP range",
+        "title": "Измените диапазон IP-адресов",
         "data": {
-          "ip_range": "IP range"
+          "ip_range": "Диапазон IP-адресов"
         },
         "data_description": {
-          "ip_range": "One or more IPv4 ranges separated by spaces, for example `192.168.1.0/24` or `192.168.1.1-254 10.0.0.0/24`. Up to 65,536 addresses."
+          "ip_range": "Один или несколько диапазонов IPv4, разделенных пробелами, например `192.168.1.0/24` или `192.168.1.1-254 10.0.0.0/24`. До 65 536 адресов."
         }
       },
       "confirm_overlap": {
-        "title": "Already scanned by another entry",
-        "description": "**{ip_range}** includes addresses that {entries} already scans. Devices in both ranges would be scanned twice and counted in both.\n\nUpgrading from 1.x? Your existing setup was moved over automatically, so you don't need to add your network again.\n\nTo change an existing range instead, close this and use **Reconfigure** on that entry. Select **Submit** to continue anyway."
+        "title": "Уже отсканировано другой записью",
+        "description": "**{ip_range}** включает адреса, которые {entries} уже сканирует. Устройства, попадающие в оба диапазона, будут просканированы дважды и учтены в обоих случаях.\n\nПереходите с версии 1.x? Ваши текущие настройки были перенесены автоматически, поэтому повторно добавлять сеть не нужно.\n\nЕсли вы хотите изменить уже существующий диапазон, закройте это окно и воспользуйтесь функцией **Перенастроить** (Reconfigure) для соответствующей записи. Нажмите **Отправить** (Submit), чтобы продолжить, несмотря на это."
       }
     },
     "error": {
-      "invalid_ip_range": "Enter IPv4 ranges like 192.168.1.0/24 or 192.168.1.1-254, separated by spaces.",
-      "ip_range_too_large": "That range has more than 65,536 addresses. Use a smaller range, such as a /24.",
-      "invalid_devices": "These lines aren't in `MAC;name;type` form or have an invalid MAC address: {lines}"
+      "invalid_ip_range": "Введите диапазоны IPv4, например 192.168.1.0/24 или 192.168.1.1-254, разделяя их пробелами.",
+      "ip_range_too_large": "В этом диапазоне более 65 536 адресов. Используйте диапазон поменьше, например /24.",
+      "invalid_devices": "Эти строки не соответствуют формату `MAC;name;type` либо содержат некорректный MAC-адрес: {lines}"
     },
     "abort": {
-      "already_configured": "This IP range is already being scanned.",
-      "nmap_not_found": "nmap isn't installed or can't be run on this Home Assistant system. Install nmap and try again.",
-      "reconfigure_successful": "The IP range was updated."
+      "already_configured": "Этот диапазон IP-адресов уже сканируется.",
+      "nmap_not_found": "В этой системе Home Assistant программа nmap не установлена ​​или её невозможно запустить. Установите nmap и попробуйте снова.",
+      "reconfigure_successful": "Диапазон IP-адресов был обновлен."
     }
   },
   "options": {
     "step": {
       "init": {
-        "title": "Network Scanner options",
+        "title": "Параметры сетевого сканера",
         "menu_options": {
-          "settings": "Settings",
-          "name_device": "Name a new device",
-          "forget_devices": "Forget devices"
+          "settings": "Настройки",
+          "name_device": "Название для нового устройства",
+          "forget_devices": "Забудьте об устройствах"
         }
       },
       "settings": {
-        "title": "Settings",
+        "title": "Настройки",
         "data": {
-          "devices": "Known devices",
-          "ignored_devices": "Ignored devices",
-          "scan_interval": "Scan interval",
-          "inactive_after": "Mark inactive after",
-          "extra_arguments": "Extra nmap arguments",
-          "notify_devices": "Send new-device alerts to",
-          "back_alert_after": "Alert when back after",
-          "trackers": "Create presence trackers"
+          "devices": "Известные устройства",
+          "ignored_devices": "Игнорируемые устройства",
+          "scan_interval": "Интервал сканирования",
+          "inactive_after": "Пометить как неактивное по истечении",
+          "extra_arguments": "Дополнительные аргументы для nmap",
+          "notify_devices": "Отправляйте уведомления о новых устройствах на",
+          "back_alert_after": "Уведомить о возвращении через",
+          "trackers": "Создайте инструменты для отслеживания присутствия"
         },
         "data_description": {
-          "devices": "One device per line as `MAC;name;type`, for example `bc:14:14:f1:81:1b;Brother Printer;Printer`. Lines starting with `#` are ignored.",
-          "ignored_devices": "Devices to hide from the lists, alerts, events and activity, such as visitors' phones. One MAC address per line, optionally followed by `;` and a note. Devices in Known devices are always shown.",
-          "scan_interval": "Seconds between the end of one scan and the start of the next (60 to 86,400).",
-          "inactive_after": "Seconds a device can go unseen before it counts as inactive, so phones that skip a scan don't flicker (300 to 86,400). Keep it longer than the scan interval.",
-          "extra_arguments": "Optional, added after `-sn`. For example `-T4 --host-timeout 5s` for faster scans. Options that read or write files or run scripts aren't allowed.",
-          "notify_devices": "Phones with the Home Assistant app. Each gets an alert, with Name it and Ignore buttons, the first time an unknown device joins. Leave empty for no alerts.",
-          "back_alert_after": "Also alert those phones when a device comes back after being away at least this many seconds, for example 86,400 for a day. 0 turns these alerts off.",
-          "trackers": "A device tracker for each device in Known devices, for people and automations. Turn it off if another integration, such as your router's, already tracks your devices. Turning it off removes Network Scanner's trackers and takes them off any people."
+          "devices": "Одно устройство в каждой строке в формате `MAC;name;type`, например: `bc:14:14:f1:81:1b;Brother Printer;Printer`. Строки, начинающиеся с символа `#`, игнорируются.",
+          "ignored_devices": "Устройства, которые нужно скрыть из списков, оповещений, событий и данных об активности (например, телефоны посетителей). Один MAC-адрес в каждой строке; при желании после него можно поставить символ «;» и добавить примечание. Устройства, добавленные в список «Известные устройства», отображаются всегда.",
+          "scan_interval": "Количество секунд между завершением одного сканирования и началом следующего (от 60 до 86 400).",
+          "inactive_after": "Количество секунд, в течение которых устройство может оставаться незамеченным, прежде чем оно будет помечено как неактивное; благодаря этому телефоны, пропускающие сканирование, не вызывают «мерцания» статуса (диапазон: от 300 до 86 400). Установите значение, превышающее интервал сканирования.",
+          "extra_arguments": "Необязательный параметр, добавляемый после `-sn`. Например, `-T4 --host-timeout 5s` для ускорения сканирования. Использование опций, которые предполагают чтение или запись файлов либо выполнение скриптов, не допускается.",
+          "notify_devices": "Телефоны с установленным приложением Home Assistant. При первом подключении неизвестного устройства на каждое из этих устройств приходит уведомление с кнопками «Назвать» (Name it) и «Игнорировать» (Ignore). Оставьте поле пустым, если уведомления не нужны.",
+          "back_alert_after": "Также отправляйте уведомления на эти телефоны, когда устройство возвращается после отсутствия в течение как минимум указанного количества секунд (например, 86 400 секунд — это одни сутки). Значение 0 отключает такие уведомления.",
+          "trackers": "Для каждого устройства в разделе «Известные устройства», для пользователей и автоматизаций, предусмотрен трекер устройств. Отключите его, если другая интеграция, например, с вашим маршрутизатором, уже отслеживает ваши устройства. Отключение трекера Network Scanner удаляет его из списка отслеживаемых устройств пользователей."
         }
       },
       "name_device": {
-        "title": "Name a new device",
-        "description": "Unknown devices Network Scanner has seen, most recent first. The name is added to Known devices.",
+        "title": "Придумайте название для нового устройства",
+        "description": "Неизвестные устройства, обнаруженные сетевым сканером (сначала самые недавние). Имя добавляется в список известных устройств.",
         "data": {
-          "device": "Device",
-          "name": "Name"
+          "device": "Устройство",
+          "name": "Название"
         },
         "data_description": {
-          "name": "Can't contain ; or line breaks."
+          "name": "Не должно содержать ; или разрывы строк."
         }
       },
       "forget_devices": {
-        "title": "Forget devices",
-        "description": "Pick the unknown devices to delete from Network Scanner's memory, along with their activity. This can't be undone. A device that's still on your network comes back as new after the next scan; to hide it for good, add it to Ignored devices in Settings.",
+        "title": "Забудьте об устройствах",
+        "description": "Выберите неизвестные устройства, которые нужно удалить из памяти Network Scanner (вместе с историей их активности). Это действие нельзя отменить. Если устройство по-прежнему находится в вашей сети, после следующего сканирования оно снова появится как новое; чтобы скрыть его окончательно, добавьте его в список игнорируемых устройств в настройках.",
         "data": {
           "devices": "Устройства, которые стоит забыть"
         }
