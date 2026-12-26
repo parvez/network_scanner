@@ -19,7 +19,41 @@ jobs:
           persist-credentials: false
       # Follows HACS's branch on purpose, so new HACS rules are checked as soon
       # as they exist; see .github/zizmor.yml.
+      #
+      # HACS downloads hacs.json from GitHub, and reports the file as invalid
+      # when that download fails. So a failed check is tried up to three more
+      # times, with a pause before each; only the last one can fail the job.
       - name: HACS validation
+        id: try1
+        continue-on-error: true
+        uses: "hacs/action@main"
+        with:
+          category: "integration"
+      - name: Wait before retry 1
+        if: steps.try1.outcome == 'failure'
+        run: sleep 15
+      - name: HACS validation (retry 1)
+        id: try2
+        if: steps.try1.outcome == 'failure'
+        continue-on-error: true
+        uses: "hacs/action@main"
+        with:
+          category: "integration"
+      - name: Wait before retry 2
+        if: steps.try2.outcome == 'failure'
+        run: sleep 30
+      - name: HACS validation (retry 2)
+        id: try3
+        if: steps.try2.outcome == 'failure'
+        continue-on-error: true
+        uses: "hacs/action@main"
+        with:
+          category: "integration"
+      - name: Wait before retry 3
+        if: steps.try3.outcome == 'failure'
+        run: sleep 60
+      - name: HACS validation (retry 3)
+        if: steps.try3.outcome == 'failure'
         uses: "hacs/action@main"
         with:
           category: "integration"
