@@ -185,5 +185,24 @@
         }
       }
     }
+  },
+  "common": {
+    "alert_new_title": "Новое устройство в вашей сети",
+    "alert_back_title": "Снова в вашей сети",
+    "alert_back_message": "{name}, время отсутствия: {duration}",
+    "alert_name_it": "Назвать",
+    "alert_save": "Сохранить",
+    "alert_device_name": "Название устройства",
+    "alert_ignore": "Игнорировать",
+    "logbook_new": "впервые в сети",
+    "logbook_back": "снова в сети, время отсутствия: {duration}",
+    "logbook_left": "больше не в сети",
+    "unknown_device": "Неизвестное устройство",
+    "unknown_vendor": "Неизвестно",
+    "seen_ago": "в сети {duration} назад",
+    "minutes": "{count} мин",
+    "hours": "{count} ч",
+    "one_day": "1 день",
+    "days": "{count} дн."
   }
 }

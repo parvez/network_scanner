@@ -18,6 +18,7 @@ from pytest_homeassistant_custom_component.common import (
 
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.helpers import device_registry as dr
+from homeassistant.setup import async_setup_component
 
 from custom_components.network_scanner.const import (
     CONF_DEVICES,
@@ -252,3 +253,9 @@ def entry_with_phones(entry: MockConfigEntry, phone_ids: list[str]) -> MockConfi
         data=dict(entry.data),
         options={**entry.options, CONF_NOTIFY_DEVICES: phone_ids},
     )
+
+
+@pytest.fixture
+async def integration(hass: HomeAssistant) -> None:
+    """Load the integration without a network, and its texts with it."""
+    assert await async_setup_component(hass, DOMAIN, {})

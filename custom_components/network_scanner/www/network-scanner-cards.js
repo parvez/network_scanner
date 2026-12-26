@@ -13,6 +13,229 @@ const RED = "#ef5350";
 const BLUE = "#29b6f6";
 const GRAY = "#9e9e9e";
 
+/* ---------- Texts ---------- */
+
+// To add a language, copy the "en" block and translate the values. Keep the
+// {placeholders}. Texts with several forms use the plural forms of the language:
+// https://developer.mozilla.org/docs/Web/JavaScript/Reference/Global_Objects/Intl/PluralRules
+// A missing text is shown in English. This block must stay valid JSON.
+const TEXTS = {
+  "en": {
+    "active": "Active",
+    "inactive": "Inactive",
+    "scan": "Scan",
+    "devices": { "one": "{count} device", "other": "{count} devices" },
+    "unavailable": "Unavailable",
+    "scanning": "Scanning…",
+    "no_scan": "No scan yet",
+    "just_now": "just now",
+    "ago": "{duration} ago",
+    "minutes": "{count} min",
+    "hours": "{count} h",
+    "days": "{count} d",
+    "milliseconds": "{count} ms",
+    "device_list": "Devices",
+    "search": "Search",
+    "search_devices": "Search devices",
+    "no_active_match": "No active device matches your search.",
+    "no_inactive_match": "No inactive device matches your search.",
+    "no_active": "No active devices.",
+    "no_inactive": "No inactive devices.",
+    "not_set_up": "Network Scanner isn't set up yet, or its sensors are disabled.",
+    "waiting": "Waiting for a scan to finish. If this stays, check Network Scanner under Settings > Devices & services.",
+    "unknown_device": "Unknown Device",
+    "unknown_vendor": "Unknown",
+    "new_badge": "NEW",
+    "no_ip": "No IP address yet",
+    "online": "Online",
+    "online_for": "Online · {duration}",
+    "seen": "Seen {ago}",
+    "never_seen": "Never seen",
+    "uptime": "Online {percent}% of the last 24 hours",
+    "show": "Show",
+    "hide": "Hide",
+    "open": "Open",
+    "details": { "one": "{count} detail", "other": "{count} details" },
+    "type": "type",
+    "other_addresses": "other addresses",
+    "name": "Name",
+    "name_it": "Name it",
+    "save": "Save",
+    "saving": "Saving…",
+    "cancel": "Cancel",
+    "ignore": "Ignore",
+    "ignore_question": "Hide this device from the lists, alerts and activity? You can undo this under Configure > Settings.",
+    "ignore_it": "Ignore it",
+    "ignoring": "Ignoring…",
+    "bad_name": "Enter a name without a semicolon (;).",
+    "failed": "That didn't work. Try again.",
+    "event_new": "New",
+    "event_back": "Back",
+    "event_left": "Left",
+    "away": "Away {duration}",
+    "today": "Today",
+    "yesterday": "Yesterday",
+    "nothing_yet": "Nothing yet.",
+    "activity": "Activity",
+    "invalid_config": "Invalid configuration",
+    "not_a_number": "{option} must be a number",
+    "label_title": "Title",
+    "label_default_tab": "First tab",
+    "label_max_height": "Maximum height of the list",
+    "label_show_tabs": "Show the tabs",
+    "label_show_search": "Show the search box",
+    "label_show_actions": "Name and ignore unknown devices",
+    "label_max_events": "Number of events",
+    "label_network": "Network",
+    "help_max_height": "The list scrolls when it's taller. 0 for no limit.",
+    "help_show_tabs": "You can hide them if you use the Network Scanner tiles, which switch this list too.",
+    "help_show_actions": "Adds buttons to unknown devices. Only administrators see them.",
+    "help_max_events": "Network Scanner keeps the newest 50.",
+    "help_network": "Leave empty for every network you scan.",
+    "summary_card": "Network Scanner: Tiles",
+    "summary_card_about": "Active and inactive device counts, and a button to scan now.",
+    "devices_card": "Network Scanner: Devices",
+    "devices_card_about": "Your devices with their status and services, in active and inactive tabs.",
+    "activity_card": "Network Scanner: Activity",
+    "activity_card_about": "A timeline of new, returning and departed devices."
+  },
+  "ru": {
+    "active": "Активные",
+    "inactive": "Неактивные",
+    "scan": "Сканер",
+    "devices": {
+      "one": "{count} устройство", "few": "{count} устройства", "many": "{count} устройств", "other": "{count} устройства"
+    },
+    "unavailable": "Недоступно",
+    "scanning": "Сканирование…",
+    "no_scan": "Ещё не было",
+    "just_now": "только что",
+    "ago": "{duration} назад",
+    "minutes": "{count} мин",
+    "hours": "{count} ч",
+    "days": "{count} д",
+    "milliseconds": "{count} мс",
+    "device_list": "Устройства",
+    "search": "Поиск",
+    "search_devices": "Поиск устройств",
+    "no_active_match": "Нет активных устройств, соответствующих запросу.",
+    "no_inactive_match": "Нет неактивных устройств, соответствующих запросу.",
+    "no_active": "Нет активных устройств.",
+    "no_inactive": "Нет неактивных устройств.",
+    "not_set_up": "Network Scanner ещё не настроен, или его датчики отключены.",
+    "waiting": "Ожидание завершения сканирования. Если это сообщение не исчезает, проверьте Network Scanner в разделе «Настройки > Устройства и службы».",
+    "unknown_device": "Неизвестное устройство",
+    "unknown_vendor": "Неизвестно",
+    "new_badge": "НОВОЕ",
+    "no_ip": "IP-адреса пока нет",
+    "online": "В сети",
+    "online_for": "В сети · {duration}",
+    "seen": "Замечено {ago}",
+    "never_seen": "Не замечено",
+    "uptime": "В сети {percent}% времени за последние 24 часа",
+    "show": "Показать",
+    "hide": "Скрыть",
+    "open": "Открыть",
+    "details": {
+      "one": "{count} параметр", "few": "{count} параметра", "many": "{count} параметров", "other": "{count} параметра"
+    },
+    "type": "тип",
+    "other_addresses": "другие адреса",
+    "name": "Название",
+    "name_it": "Назвать",
+    "save": "Сохранить",
+    "saving": "Сохранение…",
+    "cancel": "Отмена",
+    "ignore": "Игнорировать",
+    "ignore_question": "Скрыть это устройство из списков, уведомлений и активности? Это можно отменить в разделе «Настроить > Настройки».",
+    "ignore_it": "Игнорировать",
+    "ignoring": "Сохранение…",
+    "bad_name": "Введите название без точки с запятой (;).",
+    "failed": "Не получилось. Попробуйте ещё раз.",
+    "event_new": "Новое",
+    "event_back": "Вернулось",
+    "event_left": "Отключилось",
+    "away": "Не в сети {duration}",
+    "today": "Сегодня",
+    "yesterday": "Вчера",
+    "nothing_yet": "Пока ничего нет.",
+    "activity": "Активность",
+    "invalid_config": "Неверная конфигурация",
+    "not_a_number": "Значение {option} должно быть числом",
+    "label_title": "Заголовок",
+    "label_default_tab": "Первая вкладка",
+    "label_max_height": "Максимальная высота списка",
+    "label_show_tabs": "Показывать вкладки",
+    "label_show_search": "Показывать поле поиска",
+    "label_show_actions": "Называть и игнорировать неизвестные устройства",
+    "label_max_events": "Количество событий",
+    "label_network": "Сеть",
+    "help_max_height": "Более длинный список прокручивается. 0 — без ограничения.",
+    "help_show_tabs": "Их можно скрыть, если вы используете плитки Network Scanner: они тоже переключают этот список.",
+    "help_show_actions": "Добавляет кнопки к неизвестным устройствам. Их видят только администраторы.",
+    "help_max_events": "Network Scanner хранит последние 50.",
+    "help_network": "Оставьте пустым, чтобы показывать все сканируемые сети.",
+    "summary_card": "Network Scanner: Плитки",
+    "summary_card_about": "Количество активных и неактивных устройств и кнопка сканирования.",
+    "devices_card": "Network Scanner: Устройства",
+    "devices_card_about": "Ваши устройства, их состояние и службы на вкладках активных и неактивных.",
+    "activity_card": "Network Scanner: Активность",
+    "activity_card_about": "Хронология новых, вернувшихся и отключившихся устройств."
+  }
+};
+
+// Names of the services devices announce. They arrive in English (see _LABELS
+// in mdns.py), so only the ones that differ are listed. Also valid JSON.
+const SERVICE_NAMES = {
+  "ru": {
+    "_adisk._tcp": "Диск Time Machine",
+    "_afpovertcp._tcp": "Общий доступ к файлам (AFP)",
+    "_androidtvremote2._tcp": "Пульт Android TV",
+    "_apple-mobdev2._tcp": "Мобильное устройство Apple",
+    "_http._tcp": "Веб-страница",
+    "_https._tcp": "Веб-страница (HTTPS)",
+    "_ipp._tcp": "Принтер (IPP)",
+    "_ipps._tcp": "Принтер (IPPS)",
+    "_matterc._udp": "Matter (готово к подключению)",
+    "_meshcop._udp": "Пограничный маршрутизатор Thread",
+    "_pdl-datastream._tcp": "Принтер (прямая печать)",
+    "_printer._tcp": "Принтер (LPR)",
+    "_raop._tcp": "Аудио AirPlay",
+    "_rfb._tcp": "Общий экран (VNC)",
+    "_scanner._tcp": "Сканер",
+    "_sftp-ssh._tcp": "Передача файлов (SFTP)",
+    "_smb._tcp": "Общий доступ к файлам (SMB)",
+    "_uscan._tcp": "Сканер (AirScan)",
+    "_uscans._tcp": "Сканер (AirScan, защищённый)",
+    "_workstation._tcp": "Компьютер",
+    "_zwave-js-server._tcp": "Сервер Z-Wave JS"
+  }
+};
+
+let language = "en";
+
+/** Use the language in the user's profile, or English if it isn't translated. */
+function useLanguage(hass) {
+  // Before a card has its own hass, and in the card picker, ask the page's.
+  const from = hass || document.querySelector("home-assistant")?.hass;
+  const wanted = from?.locale?.language || from?.language || "en";
+  language = [wanted, wanted.split("-")[0]].find((name) => Object.hasOwn(TEXTS, name)) || "en";
+  return language;
+}
+
+/** A text in the user's language, with its {placeholders} filled in. */
+function t(key, values = {}) {
+  const own = TEXTS[language][key];
+  let text = own ?? TEXTS.en[key];
+  if (typeof text === "object") {
+    const rules = new Intl.PluralRules(own === undefined ? "en" : language);
+    text = text[rules.select(values.count)] ?? text.other;
+  }
+  return text.replace(/\{(\w+)\}/g, (match, name) => values[name] ?? match);
+}
+
+const serviceLabel = (service) => SERVICE_NAMES[language]?.[service.type] || service.label;
+
 /* ---------- Data ---------- */
 
 const KINDS = ["devices", "inactive_devices", "last_scan", "last_activity", "scan_now"];
@@ -119,6 +342,14 @@ function deviceName(device) {
   return device.ha_name || announced || device.hostname || device.name;
 }
 
+/** The name to show: "Unknown Device" is translated, real names never are. */
+function shownName(device) {
+  const name = deviceName(device);
+  return name === "Unknown Device" ? t("unknown_device") : name;
+}
+
+const shownVendor = (vendor) => (vendor === "Unknown" ? t("unknown_vendor") : vendor);
+
 const deviceType = (device) =>
   device.type && device.type !== "Unknown Device" ? device.type : "";
 
@@ -157,15 +388,15 @@ const esc = (text) =>
 const icon = (name) => `<ha-icon icon="mdi:${name}"></ha-icon>`;
 
 function duration(seconds) {
-  if (seconds < 3600) return `${Math.floor(seconds / 60)} min`;
-  if (seconds < DAY / 1000) return `${Math.floor(seconds / 3600)} h`;
-  return `${Math.floor(seconds / 86400)} d`;
+  if (seconds < 3600) return t("minutes", { count: Math.floor(seconds / 60) });
+  if (seconds < DAY / 1000) return t("hours", { count: Math.floor(seconds / 3600) });
+  return t("days", { count: Math.floor(seconds / 86400) });
 }
 
 const secondsSince = (time) => Math.max(0, (Date.now() - new Date(time)) / 1000);
 const ago = (time) => {
   const seconds = secondsSince(time);
-  return seconds < 60 ? "just now" : `${duration(seconds)} ago`;
+  return seconds < 60 ? t("just_now") : t("ago", { duration: duration(seconds) });
 };
 
 /** The language and 12/24-hour clock chosen in the user's profile. */
@@ -209,10 +440,11 @@ class NetworkScannerCard extends HTMLElement {
   static usesTab = false;
 
   setConfig(config) {
-    if (!config) throw new Error("Invalid configuration");
+    this._language = useLanguage(this._hass);
+    if (!config) throw new Error(t("invalid_config"));
     for (const key of ["max_height", "max_events"]) {
       if (config[key] !== undefined && !(Number(config[key]) >= 0)) {
-        throw new Error(`${key} must be a number`);
+        throw new Error(t("not_a_number", { option: key }));
       }
     }
     this._config = config;
@@ -228,6 +460,8 @@ class NetworkScannerCard extends HTMLElement {
     const old = this._hass;
     this._hass = hass;
     if (!this._config) return;
+    // The fixed texts are only written once, so start over in a new language.
+    if (useLanguage(hass) !== this._language) this.setConfig(this._config);
     // hass changes with every state in Home Assistant; only a few matter here.
     if (!this._entities || old?.entities !== hass.entities) {
       this._entities = findEntities(hass, this._config.network);
@@ -271,9 +505,9 @@ class NetworkScannerCard extends HTMLElement {
 
   /** Why there's nothing to show, or undefined. */
   problem(hass, ids) {
-    if (!ids.length) return "Network Scanner isn't set up yet, or its sensors are disabled.";
+    if (!ids.length) return t("not_set_up");
     if (ids.every((id) => isDown(hass.states[id]))) {
-      return "Waiting for a scan to finish. If this stays, check Network Scanner under Settings > Devices & services.";
+      return t("waiting");
     }
     return undefined;
   }
@@ -311,12 +545,12 @@ class SummaryCard extends NetworkScannerCard {
   layout() {
     const tile = (id, name, symbol, color) =>
       `<button class="tile" data-id="${id}" style="--c:${color}"><span class="pic">${icon(symbol)}</span>` +
-      `<span class="text"><div class="name">${name}</div><div class="state">–</div></span></button>`;
+      `<span class="text"><div class="name">${esc(name)}</div><div class="state">–</div></span></button>`;
     return (
       '<div class="tiles">' +
-      tile("active", "Active", "lan-connect", GREEN) +
-      tile("inactive", "Inactive", "lan-disconnect", RED) +
-      tile("scan", "Scan", "radar", BLUE) +
+      tile("active", t("active"), "lan-connect", GREEN) +
+      tile("inactive", t("inactive"), "lan-disconnect", RED) +
+      tile("scan", t("scan"), "radar", BLUE) +
       "</div>"
     );
   }
@@ -366,11 +600,11 @@ class SummaryCard extends NetworkScannerCard {
     const last = this.lastScan();
     if (this._scanDone && last !== this._scanning) this._scanDone();
     const devices = (total) =>
-      total === undefined ? "Unavailable" : `${total} ${total === 1 ? "device" : "devices"}`;
+      total === undefined ? t("unavailable") : t("devices", { count: total });
     const text = {
       active: devices(count("devices")),
       inactive: devices(count("inactive_devices")),
-      scan: this._scanning ? "Scanning…" : last === "none" ? "No scan yet" : ago(last),
+      scan: this._scanning ? t("scanning") : last === "none" ? t("no_scan") : ago(last),
     };
     for (const tile of this.shadowRoot.querySelectorAll(".tile")) {
       const id = tile.dataset.id;
@@ -382,7 +616,7 @@ class SummaryCard extends NetworkScannerCard {
 
   getCardSize() { return 1; }
   static getStubConfig() { return {}; }
-  static getConfigForm() { return form([NETWORK]); }
+  static getConfigForm() { useLanguage(); return form([NETWORK]); }
 }
 
 /* ---------- Devices ---------- */
@@ -432,8 +666,8 @@ class DevicesCard extends NetworkScannerCard {
       background: color-mix(in srgb, var(--c) 16%, transparent); --mdc-icon-size: 14px; }
     .chip ha-icon, .service ha-icon { color: var(--c); flex: none; }
     .arrow { font-size: 11px; padding: 2px 4px; color: var(--secondary-text-color); }
-    .arrow::before { content: "Show ▾"; }
-    details[open] > summary .arrow::before { content: "Hide ▴"; }
+    .arrow::before { content: attr(data-show) " ▾"; }
+    details[open] > summary .arrow::before { content: attr(data-hide) " ▴"; }
     .services { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: 8px;
       margin-top: 10px; align-items: start; }
     .service { border: 1px solid var(--divider-color); border-radius: 10px; padding: 9px 11px; min-width: 0; --mdc-icon-size: 18px; }
@@ -461,11 +695,11 @@ class DevicesCard extends NetworkScannerCard {
     // The device being named or ignored: {mac, mode, value, error, busy}.
     this._edit = undefined;
     const button = (id, name) =>
-      `<button class="tab" role="tab" data-tab="${id}">${name} <span></span></button>`;
+      `<button class="tab" role="tab" data-tab="${id}">${esc(name)} <span></span></button>`;
     const tabs = this._config.show_tabs !== false
-      ? `<div class="tabs" role="tablist" aria-label="Devices">${button("active", "Active")}${button("inactive", "Inactive")}</div>` : "";
+      ? `<div class="tabs" role="tablist" aria-label="${esc(t("device_list"))}">${button("active", t("active"))}${button("inactive", t("inactive"))}</div>` : "";
     const search = this._config.show_search !== false
-      ? '<input type="search" placeholder="Search" aria-label="Search devices">' : "";
+      ? `<input type="search" placeholder="${esc(t("search"))}" aria-label="${esc(t("search_devices"))}">` : "";
     return (
       this.title() +
       (tabs || search ? `<div class="bar">${tabs}${search}</div>` : "") +
@@ -522,7 +756,9 @@ class DevicesCard extends NetworkScannerCard {
     empty.hidden = devices.length > 0;
     empty.textContent =
       this.problem(hass, entities.devices) ||
-      (search ? `No ${shown} device matches your search.` : `No ${shown} devices.`);
+      (shown === "active"
+        ? t(search ? "no_active_match" : "no_active")
+        : t(search ? "no_inactive_match" : "no_inactive"));
   }
 
   /** Handle the buttons under a device. */
@@ -549,7 +785,7 @@ class DevicesCard extends NetworkScannerCard {
     if (!edit) return;
     const name = edit.value.trim();
     if (edit.mode === "name" && (!name || name.includes(";"))) {
-      edit.error = "Enter a name without a semicolon (;).";
+      edit.error = t("bad_name");
       this.render();
       return;
     }
@@ -565,7 +801,7 @@ class DevicesCard extends NetworkScannerCard {
       this._edit = undefined;
     } catch (err) {
       edit.busy = false;
-      edit.error = err?.message || "That didn't work. Try again.";
+      edit.error = err?.message || t("failed");
     }
     this.render();
     this.focusRow(mac);
@@ -583,20 +819,19 @@ class DevicesCard extends NetworkScannerCard {
     const unknown = isUnknown(device);
     const edit = this._edit?.mac === device.mac ? this._edit : undefined;
     const button = (what, text) =>
-      `<button data-do="${what}"${edit?.busy ? " disabled" : ""}>${text}</button>`;
+      `<button data-do="${what}"${edit?.busy ? " disabled" : ""}>${esc(text)}</button>`;
     const error = edit?.error ? `<span class="error" role="alert">${esc(edit.error)}</span>` : "";
     if (edit?.mode === "name") {
       // The typed text isn't part of the row, so typing doesn't redraw it.
-      return `<div class="actions"><input aria-label="Name" placeholder="Name" maxlength="100"${edit.busy ? " disabled" : ""}>` +
-        `${button("save", edit.busy ? "Saving…" : "Save")}${button("cancel", "Cancel")}${error}</div>`;
+      return `<div class="actions"><input aria-label="${esc(t("name"))}" placeholder="${esc(t("name"))}" maxlength="100"${edit.busy ? " disabled" : ""}>` +
+        `${button("save", t(edit.busy ? "saving" : "save"))}${button("cancel", t("cancel"))}${error}</div>`;
     }
     if (edit?.mode === "ignore") {
-      return '<div class="actions"><span class="note">Hide this device from the lists, alerts and activity? ' +
-        "You can undo this under Configure &gt; Settings.</span>" +
-        `${button("confirm", edit.busy ? "Ignoring…" : "Ignore it")}${button("cancel", "Cancel")}${error}</div>`;
+      return `<div class="actions"><span class="note">${esc(t("ignore_question"))}</span>` +
+        `${button("confirm", t(edit.busy ? "ignoring" : "ignore_it"))}${button("cancel", t("cancel"))}${error}</div>`;
     }
     return unknown
-      ? `<div class="actions">${button("name", "Name it")}${button("ignore", "Ignore")}</div>`
+      ? `<div class="actions">${button("name", t("name_it"))}${button("ignore", t("ignore"))}</div>`
       : "";
   }
 
@@ -632,9 +867,9 @@ class DevicesCard extends NetworkScannerCard {
 
   searchText(device) {
     return [
-      deviceName(device), device.name, device.ha_name, deviceType(device), device.kind, device.ip, device.mac,
-      device.vendor, deviceBrand(device), device.hostname,
-      ...(device.services || []).flatMap((s) => [s.label, s.type, s.name, s.host, ...Object.values(s.details)]),
+      shownName(device), device.name, device.ha_name, deviceType(device), device.kind, device.ip, device.mac,
+      device.vendor, shownVendor(device.vendor), deviceBrand(device), device.hostname,
+      ...(device.services || []).flatMap((s) => [serviceLabel(s), s.label, s.type, s.name, s.host, ...Object.values(s.details)]),
     ].join(" ").toLowerCase();
   }
 
@@ -650,20 +885,20 @@ class DevicesCard extends NetworkScannerCard {
     const isNew = device.first_seen && Date.now() - new Date(device.first_seen) < DAY;
     return (
       `<div class="device" data-mac="${esc(device.mac)}" style="--c:${deviceColor(device)}"><div class="top">` +
-      `<div class="pic">${symbol ? icon(symbol) : esc((brand !== "Unknown" ? brand : device.name)[0]?.toUpperCase())}</div>` +
-      `<div class="info"><span class="name">${esc(deviceName(device))}</span>` +
-      (isNew ? '<span class="pill new">NEW</span>' : "") +
+      `<div class="pic">${symbol ? icon(symbol) : esc((brand !== "Unknown" ? brand : shownName(device))[0]?.toUpperCase())}</div>` +
+      `<div class="info"><span class="name">${esc(shownName(device))}</span>` +
+      (isNew ? `<span class="pill new">${esc(t("new_badge"))}</span>` : "") +
       (deviceType(device) ? `<span class="pill">${esc(deviceType(device))}</span>` : "") +
-      `<div class="sub">${esc(device.ip || "No IP address yet")} · ${esc(brand)}</div>` +
-      (device.vendor && device.vendor !== brand ? `<div class="sub">${esc(device.vendor)}</div>` : "") +
+      `<div class="sub">${esc(device.ip || t("no_ip"))} · ${esc(shownVendor(brand))}</div>` +
+      (device.vendor && device.vendor !== brand ? `<div class="sub">${esc(shownVendor(device.vendor))}</div>` : "") +
       `<div class="sub mono">${esc(device.mac)}</div></div>${this.status(device)}</div>` +
       this.actions(device) +
       (services.length
         ? this.details(
             device.mac,
             `<div class="chips">${labels
-              .map((s) => `<span class="chip">${this.serviceIcon(s)}${esc(s.label)}</span>`)
-              .join("")}<span class="arrow"></span></div>`,
+              .map((s) => `<span class="chip">${this.serviceIcon(s)}${esc(serviceLabel(s))}</span>`)
+              .join("")}<span class="arrow" data-show="${esc(t("show"))}" data-hide="${esc(t("hide"))}"></span></div>`,
             `<div class="services">${services.map((s) => this.service(device, s)).join("")}</div>`
           )
         : "") +
@@ -674,11 +909,11 @@ class DevicesCard extends NetworkScannerCard {
   status(device) {
     const [color, text] =
       device.status !== "active"
-        ? [RED, device.last_seen ? `Seen ${ago(device.last_seen)}` : "Never seen"]
+        ? [RED, device.last_seen ? t("seen", { ago: ago(device.last_seen) }) : t("never_seen")]
         : device.in_latest_scan === false
-          ? [AMBER, `Seen ${ago(device.last_seen)}`]
+          ? [AMBER, t("seen", { ago: ago(device.last_seen) })]
           : [GREEN, device.online_since && secondsSince(device.online_since) >= 60
-              ? `Online · ${duration(secondsSince(device.online_since))}` : "Online"];
+              ? t("online_for", { duration: duration(secondsSince(device.online_since)) }) : t("online")];
     const start = Date.now() - DAY;
     const at = (time) => Math.min(100, Math.max(0, ((new Date(time) - start) / DAY) * 100));
     const periods = device.online_periods || [];
@@ -688,10 +923,10 @@ class DevicesCard extends NetworkScannerCard {
       const end = index === periods.length - 1 && device.status === "active" ? 100 : at(to);
       return `<i style="left:${at(from).toFixed(1)}%;width:${Math.max(end - at(from), 0.5).toFixed(1)}%"></i>`;
     }));
-    const uptime = device.uptime == null ? "" : ` title="Online ${Number(device.uptime)}% of the last 24 hours"`;
+    const uptime = device.uptime == null ? "" : ` title="${esc(t("uptime", { percent: Number(device.uptime) }))}"`;
     return (
       `<div class="status"><span><span class="dot" style="background:${color}"></span>${esc(text)}</span>` +
-      (device.response_time != null ? `<div class="sub">${esc(device.response_time)} ms</div>` : "") +
+      (device.response_time != null ? `<div class="sub">${esc(t("milliseconds", { count: device.response_time }))}</div>` : "") +
       `<div class="uptime"${uptime}>${bar.join("")}</div></div>`
     );
   }
@@ -702,19 +937,19 @@ class DevicesCard extends NetworkScannerCard {
 
   service(device, service) {
     const others = service.addresses.filter((address) => address !== device.ip);
-    const facts = [["type", service.type], ...(others.length ? [["other addresses", others.join(", ")]] : []),
+    const facts = [[t("type"), service.type], ...(others.length ? [[t("other_addresses"), others.join(", ")]] : []),
       ...Object.entries(service.details)];
     const web = /^_(https?)\._tcp$/.exec(service.type);
     const port = Number(service.port);
     const link = web && device.ip && port
-      ? `<a target="_blank" rel="noopener noreferrer" href="${web[1]}://${esc(device.ip)}:${port}">Open ↗</a>` : "";
+      ? `<a target="_blank" rel="noopener noreferrer" href="${web[1]}://${esc(device.ip)}:${port}">${esc(t("open"))} ↗</a>` : "";
     return (
-      `<div class="service"><div class="head">${this.serviceIcon(service)}${esc(service.label)}${link}</div>` +
+      `<div class="service"><div class="head">${this.serviceIcon(service)}${esc(serviceLabel(service))}${link}</div>` +
       `<div class="sub">${esc(service.name)}</div>` +
       `<div class="sub mono">${esc(service.host)}${port ? `:${port}` : ""}</div>` +
       this.details(
         `${device.mac} ${service.type} ${service.name}`,
-        `${facts.length} ${facts.length === 1 ? "detail" : "details"}`,
+        esc(t("details", { count: facts.length })),
         `<dl class="mono">${facts
           .map(([name, value]) => `<dt>${esc(name)}</dt><dd>${value === null || value === "" ? "–" : esc(value)}</dd>`)
           .join("")}</dl>`
@@ -725,10 +960,11 @@ class DevicesCard extends NetworkScannerCard {
 
   static getStubConfig() { return {}; }
   static getConfigForm() {
+    useLanguage();
     return form([
       TITLE,
       { name: "default_tab", selector: { select: { mode: "dropdown", options: [
-        { value: "active", label: "Active" }, { value: "inactive", label: "Inactive" }] } } },
+        { value: "active", label: t("active") }, { value: "inactive", label: t("inactive") }] } } },
       MAX_HEIGHT,
       { name: "show_tabs", default: true, selector: { boolean: {} } },
       { name: "show_search", default: true, selector: { boolean: {} } },
@@ -740,7 +976,7 @@ class DevicesCard extends NetworkScannerCard {
 
 /* ---------- Activity ---------- */
 
-const EVENTS = { new: [BLUE, "New"], back: [GREEN, "Back"], left: [GRAY, "Left"] };
+const EVENTS = { new: [BLUE, "event_new"], back: [GREEN, "event_back"], left: [GRAY, "event_left"] };
 
 class ActivityCard extends NetworkScannerCard {
   static css = `
@@ -776,7 +1012,7 @@ class ActivityCard extends NetworkScannerCard {
     const heading = (date) => {
       const days = Math.round((today - midnight(date)) / DAY);
       const text = date.toLocaleDateString(language, { year: "numeric", month: "long", day: "numeric" });
-      return (days === 0 ? "Today · " : days === 1 ? "Yesterday · " : "") + text;
+      return (days === 0 ? `${t("today")} · ` : days === 1 ? `${t("yesterday")} · ` : "") + text;
     };
     const html = events.map((event, index) => {
       const day = midnight(event.at);
@@ -785,18 +1021,18 @@ class ActivityCard extends NetworkScannerCard {
       const vendor = event.vendor && event.vendor !== "Unknown" ? event.vendor : "";
       const known = deviceName({ hostname: event.hostname, ...byMac.get(event.mac), name: event.name });
       const who = known !== "Unknown Device" ? known : vendor || event.mac;
-      const facts = [event.away ? `Away ${duration(event.away)}` : "", event.ip, vendor !== who ? vendor : ""];
-      const [color, what] = EVENTS[event.event] || [GRAY, event.event];
+      const facts = [event.away ? t("away", { duration: duration(event.away) }) : "", event.ip, vendor !== who ? vendor : ""];
+      const [color, what] = EVENTS[event.event] || [GRAY];
       return (
         (!before || midnight(before.at) !== day ? `<div class="day">${esc(heading(event.at))}</div>` : "") +
         `<div class="event${!after || midnight(after.at) !== day ? " last" : ""}" style="--c:${color}"><span class="dot"></span>` +
-        `<div class="line"><span class="who">${esc(who)}</span><span class="what">${esc(what)}</span>` +
+        `<div class="line"><span class="who">${esc(who)}</span><span class="what">${esc(what ? t(what) : event.event)}</span>` +
         `<span class="sub">${esc(facts.filter(Boolean).join(" · "))}</span>` +
         `<span class="sub when">${esc(event.at.toLocaleTimeString(language, clock))}</span></div></div>`
       );
     }).join("");
     const next = html || `<div class="empty">${
-      entities.last_activity.length ? "Nothing yet." : esc(this.problem(hass, []))}</div>`;
+      entities.last_activity.length ? esc(t("nothing_yet")) : esc(this.problem(hass, []))}</div>`;
     if (next !== this._html) this.$(".events").innerHTML = this._html = next;
   }
 
@@ -805,8 +1041,9 @@ class ActivityCard extends NetworkScannerCard {
     super.setConfig(config);
   }
 
-  static getStubConfig() { return { title: "Activity" }; }
+  static getStubConfig() { useLanguage(); return { title: t("activity") }; }
   static getConfigForm() {
+    useLanguage();
     return form([
       TITLE,
       { name: "max_events", selector: { number: { min: 1, max: 50, mode: "box" } } },
@@ -821,39 +1058,20 @@ class ActivityCard extends NetworkScannerCard {
 const TITLE = { name: "title", selector: { text: {} } };
 const MAX_HEIGHT = { name: "max_height", selector: { number: { min: 0, max: 5000, step: 10, mode: "box", unit_of_measurement: "px" } } };
 const NETWORK = { name: "network", selector: { device: { filter: { integration: "network_scanner" } } } };
-const LABELS = {
-  title: "Title",
-  default_tab: "First tab",
-  max_height: "Maximum height of the list",
-  show_tabs: "Show the tabs",
-  show_search: "Show the search box",
-  show_actions: "Name and ignore unknown devices",
-  max_events: "Number of events",
-  network: "Network",
-};
-const HELP = {
-  max_height: "The list scrolls when it's taller. 0 for no limit.",
-  show_tabs: "You can hide them if you use the Network Scanner tiles, which switch this list too.",
-  show_actions: "Adds buttons to unknown devices. Only administrators see them.",
-  max_events: "Network Scanner keeps the newest 50.",
-  network: "Leave empty for every network you scan.",
-};
+const HELP = ["max_height", "show_tabs", "show_actions", "max_events", "network"];
 
 const form = (schema) => ({
   schema,
-  computeLabel: (field) => LABELS[field.name],
-  computeHelper: (field) => HELP[field.name],
+  computeLabel: (field) => t(`label_${field.name}`),
+  computeHelper: (field) => (HELP.includes(field.name) ? t(`help_${field.name}`) : undefined),
 });
 
 /* ---------- Registration ---------- */
 
 const CARDS = [
-  ["network-scanner-summary-card", SummaryCard, "Network Scanner: Tiles",
-    "Active and inactive device counts, and a button to scan now."],
-  ["network-scanner-devices-card", DevicesCard, "Network Scanner: Devices",
-    "Your devices with their status and services, in active and inactive tabs."],
-  ["network-scanner-activity-card", ActivityCard, "Network Scanner: Activity",
-    "A timeline of new, returning and departed devices."],
+  ["network-scanner-summary-card", SummaryCard, "summary_card"],
+  ["network-scanner-devices-card", DevicesCard, "devices_card"],
+  ["network-scanner-activity-card", ActivityCard, "activity_card"],
 ];
 
 // Which cards to suggest when someone picks one of the integration's entities.
@@ -864,12 +1082,16 @@ const SUGGEST = {
 };
 
 window.customCards = window.customCards || [];
-for (const [type, card, name, description] of CARDS) {
+for (const [type, card, key] of CARDS) {
   // After an update an open page can load a second version; the first one stays.
   if (customElements.get(type)) continue;
   customElements.define(type, card);
   window.customCards.push({
-    type, name, description, preview: true, documentationURL: DOCS,
+    type,
+    // Read when the card picker opens: the language isn't known yet when this loads.
+    get name() { useLanguage(); return t(key); },
+    get description() { useLanguage(); return t(`${key}_about`); },
+    preview: true, documentationURL: DOCS,
     getEntitySuggestion: (hass, entityId) => {
       const entity = hass.entities?.[entityId];
       return entity?.platform === "network_scanner" && SUGGEST[type].includes(entity.translation_key)

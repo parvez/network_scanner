@@ -185,5 +185,24 @@
         }
       }
     }
+  },
+  "common": {
+    "alert_new_title": "New device on your network",
+    "alert_back_title": "Back on your network",
+    "alert_back_message": "{name}, after {duration}",
+    "alert_name_it": "Name it",
+    "alert_save": "Save",
+    "alert_device_name": "Device name",
+    "alert_ignore": "Ignore",
+    "logbook_new": "joined the network for the first time",
+    "logbook_back": "is back after {duration}",
+    "logbook_left": "left the network",
+    "unknown_device": "Unknown device",
+    "unknown_vendor": "Unknown",
+    "seen_ago": "seen {duration} ago",
+    "minutes": "{count} min",
+    "hours": "{count} h",
+    "one_day": "1 day",
+    "days": "{count} days"
   }
 }

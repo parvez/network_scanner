@@ -11,7 +11,6 @@ from homeassistant.components.logbook import (
 )
 from homeassistant.core import Event, HomeAssistant, callback
 
-from .alerts import format_duration
 from .const import (
     DOMAIN,
     EVENT_DEVICE_BACK,
@@ -20,6 +19,7 @@ from .const import (
     UNKNOWN_DEVICE,
     UNKNOWN_VENDOR,
 )
+from .texts import format_duration, text
 
 
 def _label(data: Mapping[str, Any]) -> str:
@@ -48,15 +48,18 @@ def async_describe_events(
     def _new(event: Event) -> dict[str, str]:
         return {
             LOGBOOK_ENTRY_NAME: _label(event.data),
-            LOGBOOK_ENTRY_MESSAGE: "joined the network for the first time"
-            + _address(event.data),
+            LOGBOOK_ENTRY_MESSAGE: text(hass, "logbook_new") + _address(event.data),
         }
 
     @callback
     def _back(event: Event) -> dict[str, str]:
         return {
             LOGBOOK_ENTRY_NAME: _label(event.data),
-            LOGBOOK_ENTRY_MESSAGE: f"is back after {format_duration(event.data['away'])}"
+            LOGBOOK_ENTRY_MESSAGE: text(
+                hass,
+                "logbook_back",
+                duration=format_duration(hass, event.data["away"]),
+            )
             + _address(event.data),
         }
 
@@ -64,7 +67,7 @@ def async_describe_events(
     def _left(event: Event) -> dict[str, str]:
         return {
             LOGBOOK_ENTRY_NAME: _label(event.data),
-            LOGBOOK_ENTRY_MESSAGE: "left the network",
+            LOGBOOK_ENTRY_MESSAGE: text(hass, "logbook_left"),
         }
 
     async_describe_event(DOMAIN, EVENT_NEW_DEVICE, _new)

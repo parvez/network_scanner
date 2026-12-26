@@ -23,11 +23,10 @@ from .const import (
 )
 from .coordinator import NetworkScannerConfigEntry
 from .scanner import normalize_mac
+from .texts import format_duration, text
 
 _LOGGER = logging.getLogger(__name__)
 
-NOTIFICATION_TITLE = "New device on your network"
-BACK_TITLE = "Back on your network"
 INTEGRATION_PAGE = "/config/integrations/integration/network_scanner"
 ACTION_PREFIX = "NETWORK_SCANNER_NAME_"
 IGNORE_PREFIX = "NETWORK_SCANNER_IGNORE_"
@@ -81,33 +80,27 @@ def parse_ignore_action_id(action: object) -> tuple[str, str] | None:
     return _parse(IGNORE_PREFIX, action)
 
 
-def alert_message(data: Mapping[str, Any]) -> str:
+def alert_message(hass: HomeAssistant, data: Mapping[str, Any]) -> str:
     """Return the alert text: Home Assistant's name, vendor, hostname, IP; the MAC."""
-    parts = [data.get("ha_name"), data["vendor"], data["hostname"], data["ip"]]
+    vendor = data["vendor"]
+    if vendor == UNKNOWN_VENDOR:
+        vendor = text(hass, "unknown_vendor")
+    parts = [data.get("ha_name"), vendor, data["hostname"], data["ip"]]
     return " · ".join(part for part in parts if part) + "\n" + data["mac"]
 
 
-def back_message(data: Mapping[str, Any]) -> str:
+def back_message(hass: HomeAssistant, data: Mapping[str, Any]) -> str:
     """Return the back alert text: who, after how long; vendor, hostname, IP; MAC."""
     vendor = "" if data["vendor"] == UNKNOWN_VENDOR else data["vendor"]
     name = data["name"]
     if name == UNKNOWN_DEVICE:
-        name = data.get("ha_name") or vendor or "Unknown device"
+        name = data.get("ha_name") or vendor or text(hass, "unknown_device")
     details = " · ".join(
         part for part in (vendor, data["hostname"], data["ip"]) if part
     )
-    return f"{name}, after {format_duration(data['away'])}\n{details}\n{data['mac']}"
-
-
-def format_duration(seconds: int) -> str:
-    """Return a rough duration: minutes under an hour, hours under a day, days."""
-    minutes = seconds // 60
-    if minutes < 60:
-        return f"{max(minutes, 1)} min"
-    if (hours := minutes // 60) < 24:
-        return f"{hours} h"
-    days = hours // 24
-    return "1 day" if days == 1 else f"{days} days"
+    away = format_duration(hass, data["away"])
+    who = text(hass, "alert_back_message", name=name, duration=away)
+    return f"{who}\n{details}\n{data['mac']}"
 
 
 def notify_service_for_device(hass: HomeAssistant, device_id: str) -> str | None:
@@ -167,8 +160,8 @@ async def async_send_alerts(
         hass,
         entry,
         {
-            "title": NOTIFICATION_TITLE,
-            "message": alert_message(data),
+            "title": text(hass, "alert_new_title"),
+            "message": alert_message(hass, data),
             "data": {
                 "tag": alert_tag(entry.entry_id, mac),
                 "url": INTEGRATION_PAGE,
@@ -176,14 +169,14 @@ async def async_send_alerts(
                 "actions": [
                     {
                         "action": action_id(entry.entry_id, mac),
-                        "title": "Name it",
+                        "title": text(hass, "alert_name_it"),
                         "behavior": "textInput",
-                        "textInputButtonTitle": "Save",
-                        "textInputPlaceholder": "Device name",
+                        "textInputButtonTitle": text(hass, "alert_save"),
+                        "textInputPlaceholder": text(hass, "alert_device_name"),
                     },
                     {
                         "action": ignore_action_id(entry.entry_id, mac),
-                        "title": "Ignore",
+                        "title": text(hass, "alert_ignore"),
                     },
                 ],
             },
@@ -202,8 +195,8 @@ async def async_send_back_alert(
         hass,
         entry,
         {
-            "title": BACK_TITLE,
-            "message": back_message(data),
+            "title": text(hass, "alert_back_title"),
+            "message": back_message(hass, data),
             "data": {
                 "tag": back_alert_tag(entry.entry_id, data["mac"]),
                 "url": INTEGRATION_PAGE,

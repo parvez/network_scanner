@@ -15,7 +15,6 @@ from pytest_homeassistant_custom_component.common import (
 
 from homeassistant.core import Event, HomeAssistant
 
-from custom_components.network_scanner.alerts import format_duration
 from custom_components.network_scanner.const import (
     CONF_DEVICES,
     CONF_IGNORED_DEVICES,
@@ -25,6 +24,7 @@ from custom_components.network_scanner.const import (
     EVENT_NEW_DEVICE,
 )
 from custom_components.network_scanner.logbook import async_describe_events
+from custom_components.network_scanner.texts import format_duration
 
 from .conftest import (
     DEFAULT_HOSTS,
@@ -256,7 +256,9 @@ async def test_new_activity_for_named_first_sighting(
     assert [(e["event"], e["name"]) for e in entries] == [("new", "Spare")]
 
 
-def describe(event_type: str, data: dict[str, Any]) -> dict[str, str]:
+def describe(
+    hass: HomeAssistant, event_type: str, data: dict[str, Any]
+) -> dict[str, str]:
     """Return the logbook entry Network Scanner describes for an event."""
     described: dict[str, Callable[[Event], dict[str, str]]] = {}
 
@@ -264,13 +266,14 @@ def describe(event_type: str, data: dict[str, Any]) -> dict[str, str]:
         assert domain == DOMAIN
         described[name] = callback
 
-    async_describe_events(None, collect)  # type: ignore[arg-type]
+    async_describe_events(hass, collect)
     return described[event_type](Event(event_type, data))
 
 
-def test_logbook_descriptions() -> None:
+async def test_logbook_descriptions(hass: HomeAssistant, integration: None) -> None:
     """The three events read naturally in the logbook."""
     assert describe(
+        hass,
         EVENT_NEW_DEVICE,
         {"mac": NEW_MAC, "ip": "192.168.1.47", "vendor": "Espressif Inc."},
     ) == {
@@ -278,10 +281,12 @@ def test_logbook_descriptions() -> None:
         "message": "joined the network for the first time (192.168.1.47)",
     }
     assert describe(
+        hass,
         EVENT_DEVICE_BACK,
         {"mac": PRINTER, "ip": PRINTER_IP, "name": "TV", "away": 3 * 86400},
     ) == {"name": "TV", "message": "is back after 3 days (192.168.1.10)"}
     assert describe(
+        hass,
         EVENT_DEVICE_LEFT,
         {
             "mac": PHONE,
@@ -305,9 +310,11 @@ def test_logbook_descriptions() -> None:
         (3 * 86400 + 5, "3 days"),
     ],
 )
-def test_format_duration(seconds: int, text: str) -> None:
+async def test_format_duration(
+    hass: HomeAssistant, integration: None, seconds: int, text: str
+) -> None:
     """Durations read as minutes, hours or days."""
-    assert format_duration(seconds) == text
+    assert format_duration(hass, seconds) == text
 
 
 async def test_scans_without_macs_are_not_everyone_leaving(
@@ -359,9 +366,12 @@ async def test_no_back_for_device_last_seen_before_start(
     assert back == []
 
 
-def test_logbook_label_skips_unknown_vendor() -> None:
+async def test_logbook_label_skips_unknown_vendor(
+    hass: HomeAssistant, integration: None
+) -> None:
     """A device without a vendor is shown by its MAC address."""
     assert describe(
+        hass,
         EVENT_DEVICE_LEFT,
         {"mac": PHONE, "ip": "", "name": "Unknown Device", "vendor": "Unknown"},
     ) == {"name": PHONE, "message": "left the network"}
