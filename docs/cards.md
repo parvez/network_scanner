@@ -43,7 +43,10 @@ min_signal: -85
 
 ## The Bluetooth card
 
-<img alt="The Bluetooth card with a group of three AirTags opened, showing which are near their owner" src="images/bluetooth.png" width="460">
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/parvez/network_scanner/main/docs/images/bluetooth-light.png">
+  <img alt="The Bluetooth card: Apple devices, a group of three AirTags opened to show which are near their owner, a Samsung home appliance, a fitness machine, a Find My accessory and a Tile" src="https://raw.githubusercontent.com/parvez/network_scanner/main/docs/images/bluetooth.png" width="460">
+</picture>
 
 The card lists the Bluetooth devices around you with their type, company and signal. Some also say how they are doing, such as an AirTag that is near its owner. Home Assistant receives these messages all the time, so there is no scan to wait for.
 

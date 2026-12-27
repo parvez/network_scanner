@@ -30,6 +30,10 @@ Get an alert on your phone the first time an unknown device appears, and answer 
 
 Not just an IP address. Network Scanner also shows the vendor, response time, last 24 hours online, and the **services a device announces**: AirPlay, HomeKit, printing, Z-Wave JS and more. If Home Assistant already knows the device, its brand and model show too. [What it knows](https://github.com/parvez/network_scanner/blob/main/docs/devices.md)
 
+### 📶 See the Bluetooth devices around you
+
+AirTags and other trackers, headphones, TVs, fitness machines: a live list of what is nearby, what it is and who makes it. Needs Bluetooth in Home Assistant, and [macwho](https://github.com/parvez/network_scanner/blob/main/docs/configuration.md#vendor-names-from-macwho) for the names. [The Bluetooth card](https://github.com/parvez/network_scanner/blob/main/docs/cards.md#bluetooth)
+
 ### 🏠 Use it for presence
 
 Every device you name gets a tracker that's home or away. Add it to a person, or use it to turn off the lights when the last phone leaves. [Presence](https://github.com/parvez/network_scanner/blob/main/docs/devices.md#presence-entities)
@@ -60,6 +64,13 @@ Edit a dashboard, choose **Add card** and search for `Network Scanner`. If you s
 They follow your theme and fit on a phone:
 
 <img alt="The cards on a phone: tiles and devices on the left, the activity timeline on the right" src="https://raw.githubusercontent.com/parvez/network_scanner/main/docs/images/phone.png" width="560">
+
+The Bluetooth card:
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/parvez/network_scanner/main/docs/images/bluetooth-light.png">
+  <img alt="The Bluetooth card: Apple devices, a group of three AirTags opened to show which are near their owner, a Samsung home appliance, a fitness machine, a Find My accessory and a Tile" src="https://raw.githubusercontent.com/parvez/network_scanner/main/docs/images/bluetooth.png" width="460">
+</picture>
 
 [Card options](https://github.com/parvez/network_scanner/blob/main/docs/cards.md) · [Make your own cards](https://github.com/parvez/network_scanner/blob/main/docs/custom-cards.md)
 
