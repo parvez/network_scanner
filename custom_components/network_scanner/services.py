@@ -56,7 +56,7 @@ def _target_entries(
         if entries := [entry for entry in loaded if entry.entry_id == entry_id]:
             return entries
         raise _error("entry_not_found")
-    if seen_by := [entry for entry in loaded if mac in entry.runtime_data.memory]:
+    if seen_by := [entry for entry in loaded if entry.runtime_data.has_seen(mac)]:
         return seen_by
     if len(loaded) == 1:
         return loaded

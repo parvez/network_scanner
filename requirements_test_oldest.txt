@@ -3,3 +3,6 @@ pytest-homeassistant-custom-component==0.13.285
 python-nmap==0.7.1
 # Home Assistant 2025.10's DNS library (aiodns 3.5) breaks with pycares 5.
 pycares==4.11.0
+# What Home Assistant's Bluetooth needs and the test package leaves out.
+aiousbwatcher==1.1.1
+pyserial==3.5

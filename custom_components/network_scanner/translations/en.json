@@ -45,7 +45,8 @@
         "menu_options": {
           "settings": "Settings",
           "name_device": "Name a new device",
-          "forget_devices": "Forget devices"
+          "forget_devices": "Forget devices",
+          "bluetooth": "Bluetooth"
         }
       },
       "settings": {
@@ -88,6 +89,22 @@
         "data": {
           "devices": "Devices to forget"
         }
+      },
+      "bluetooth": {
+        "title": "Bluetooth",
+        "description": "Follow the Bluetooth devices nearby over time. Devices with a fixed address are followed one by one, like those on your network. Phones, AirTags and others change their address regularly, so they are only counted, for each kind.",
+        "data": {
+          "bluetooth_tracking": "Track Bluetooth devices",
+          "bluetooth_devices": "Known Bluetooth devices",
+          "bluetooth_ignored": "Ignored Bluetooth devices",
+          "bluetooth_kinds": "Count sensors"
+        },
+        "data_description": {
+          "bluetooth_tracking": "Adds a history to the Bluetooth card, a Bluetooth activity list, and sensors. Turning it off removes the sensors and the Bluetooth presence trackers.",
+          "bluetooth_devices": "One device per line as `MAC;name;type`. Naming a device on the Bluetooth card adds it here. Each gets a presence tracker, unless those are turned off in Settings.",
+          "bluetooth_ignored": "Devices to hide from the Bluetooth lists and activity. One MAC address per line, optionally followed by `;` and a note.",
+          "bluetooth_kinds": "Each kind you pick gets a sensor with how many are nearby, for automations. Kinds show up here after tracking has heard them."
+        }
       }
     },
     "error": {
@@ -120,6 +137,15 @@
       },
       "last_activity": {
         "name": "Last activity"
+      },
+      "bluetooth_devices": {
+        "name": "Bluetooth devices"
+      },
+      "bluetooth_activity": {
+        "name": "Bluetooth activity"
+      },
+      "bluetooth_kind": {
+        "name": "{kind} nearby"
       }
     }
   },

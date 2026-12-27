@@ -1,11 +1,11 @@
-"""Names for the Bluetooth card."""
+"""What the Bluetooth card gets: the devices nearby, and what they are."""
 
 from __future__ import annotations
 
 from collections.abc import Callable, Coroutine
 import json
 from pathlib import Path
-import sys
+import time
 from typing import Any
 from unittest.mock import patch
 
@@ -17,106 +17,230 @@ from homeassistant.core import HomeAssistant
 
 from custom_components.network_scanner import bluetooth, macwho
 
-ADDRESS = "B8:27:EB:44:55:66"
+from .bluetooth_data import (
+    ADDRESS,
+    AIRTAG,
+    AIRTAG_DATA,
+    AIRTAG_KEY,
+    AIRTAG_PACKET,
+    HEART_RATE,
+    OTHER_DATA,
+    ask_nearby,
+    heard,
+    info,
+    write_macwho,
+)
+
 RANDOM = "DA:A1:19:0A:0B:0C"
-AIRTAG = "packet:07FF4C0012021003"
-MESSAGE = {
-    "id": "0x004C",
-    "registry": "Bluetooth",
-    "name": "Apple, Inc.",
-    "type": "AirTag",
-    "message": "Find My",
-    "status": "Owner nearby",
-    "confidence": "confirmed",
-}
-ANSWERS = {
-    ADDRESS: {"vendor": "Raspberry Pi Foundation"},
-    RANDOM: {"vendor": ""},
-    AIRTAG: {
-        "vendor": "Apple, Inc.",
-        "messages": [{**MESSAGE, "data": "12021003", "source": "https://x"}],
-    },
-}
+
+Ask = Callable[..., Coroutine[Any, Any, dict[str, Any]]]
 
 
 @pytest.fixture
-def program(hass: HomeAssistant, tmp_path: Path, integration: None) -> Any:
+def program(hass: HomeAssistant, tmp_path: Path) -> Any:
     """Return a function that installs a stand-in macwho, and the log of its runs."""
-    log = tmp_path / "runs"
-    log.touch()
 
     def install(version: str = "v0.6.0", extra: str = "") -> Path:
-        path = tmp_path / "macwho"
-        path.write_text(
-            f"#!{sys.executable}\n"
-            "import json, sys\n"
-            f"if sys.argv[1:] == ['version']: print({version!r}); sys.exit()\n"
-            "assert sys.argv[1:] == ['--json', '--quiet']\n"
-            f"answers = {ANSWERS!r}\n"
-            "inputs = sys.stdin.read().split('\\n')[:-1]\n"
-            f"open({str(log)!r}, 'a').write(json.dumps(inputs) + '\\n')\n"
-            f"{extra}\n"
-            "for i in inputs: print(json.dumps({'input': i, **answers[i]}))\n"
-            "sys.exit(1)\n"
-        )
-        path.chmod(0o755)
         macwho._versions.clear()
-        return log
+        return write_macwho(tmp_path, version, extra)
 
     hass.config.config_dir = str(tmp_path)
-    with patch("shutil.which", return_value=None):
+    with (
+        patch("shutil.which", return_value=None),
+        patch.object(bluetooth, "REUSE_SECONDS", -1),
+    ):
         yield install
-
-
-Ask = Callable[..., Coroutine[Any, Any, dict[str, Any]]]
 
 
 @pytest.fixture
 async def ask(
     hass: HomeAssistant, integration: None, hass_ws_client: WebSocketGenerator
 ) -> Ask:
-    """Ask for names the way the card does."""
-    client = await hass_ws_client(hass)
+    """Ask what is nearby, while Home Assistant hears these devices."""
 
-    async def _ask(*inputs: Any) -> dict[str, Any]:
-        await client.send_json_auto_id(
-            {"type": "network_scanner/bluetooth/names", "inputs": list(inputs)}
-        )
-        return await client.receive_json()
+    async def _ask(*infos: Any) -> dict[str, Any]:
+        with heard(hass, list(infos)):
+            return await ask_nearby(hass, hass_ws_client)
 
     return _ask
 
 
-async def test_names(ask: Ask, program: Any) -> None:
-    """macwho names everything in one run, and only once."""
-    log = program()
-    expected = {
-        "macwho": "ok",
-        "answers": {
-            ADDRESS: {"vendor": "Raspberry Pi Foundation"},
-            RANDOM: {},
-            AIRTAG: {"messages": [MESSAGE]},
-        },
+async def test_nearby(ask: Ask, program: Any) -> None:
+    """Every device comes with everything that is known about it."""
+    program()
+    before = time.time()
+    result = (
+        await ask(
+            info(
+                RANDOM,
+                manufacturer_data=AIRTAG_DATA,
+                service_data={HEART_RATE: b"\x01"},
+                time=time.monotonic() - 30,
+                raw=b"\x02\x01\x06",
+            )
+        )
+    )["result"]
+    assert result["macwho"] == "ok"
+    assert before <= result["now"] <= time.time()
+    [device] = result["devices"]
+    assert result["now"] - device.pop("heard") == pytest.approx(30, abs=1)
+    # The stand-in doesn't know this packet: see the next tests for its words.
+    assert device == {
+        "address": RANDOM,
+        "name": "",
+        "public": False,
+        "signal": -60,
+        "source": "hci0",
+        "vendor": "",
+        "messages": [],
+        "types": [],
+        "likely": False,
+        "statuses": [],
+        "companies": [],
+        "services": [],
+        "group": "|||",
+        "manufacturer_data": {"0x004C": "12021003"},
+        "service_data": {"180D": "01"},
+        "raw": "020106",
     }
+
+
+async def test_macwho_words(ask: Ask, program: Any) -> None:
+    """macwho says what the devices are, in one run, and only once."""
+    log = program()
     for _ in range(2):
-        assert (await ask(ADDRESS, RANDOM, AIRTAG))["result"] == expected
-    assert log.read_text().splitlines() == [json.dumps([ADDRESS, RANDOM, AIRTAG])]
+        answer = await ask(
+            info(RANDOM, manufacturer_data=AIRTAG_DATA), info(ADDRESS, name="Pi")
+        )
+        tag, pi = answer["result"]["devices"]
+        assert tag["messages"] == [AIRTAG]
+        assert tag["types"] == ["AirTag"]
+        assert tag["statuses"] == ["Owner nearby"]
+        assert tag["companies"] == ["Apple, Inc."]
+        assert tag["group"] == AIRTAG_KEY
+        assert pi["vendor"] == "Raspberry Pi Foundation"
+        assert pi["companies"] == ["Raspberry Pi Foundation"]
+        assert pi["group"] == "Pi||Raspberry Pi Foundation|"
+    assert log.read_text().splitlines() == [
+        json.dumps([RANDOM, AIRTAG_PACKET, ADDRESS])
+    ]
+
+
+async def test_cards_share_an_answer(ask: Ask, program: Any) -> None:
+    """Several cards on a page don't each start the work again."""
+    program()
+    with patch.object(bluetooth, "REUSE_SECONDS", 60):
+        first = await ask(info(ADDRESS))
+        assert (await ask())["result"] == first["result"]
+
+
+async def test_remembers_the_last_known_message(ask: Ask, program: Any) -> None:
+    """A device that also sends messages macwho doesn't know keeps its type."""
+    program()
+    await ask(info(RANDOM, manufacturer_data=AIRTAG_DATA))
+    unknown = info(RANDOM, manufacturer_data=OTHER_DATA)
+    [device] = (await ask(unknown))["result"]["devices"]
+    assert device["types"] == ["AirTag"]
+    with patch.object(bluetooth, "REMEMBER_SECONDS", -1):
+        [device] = (await ask(unknown))["result"]["devices"]
+    assert device["types"] == []
+    assert device["companies"] == ["Apple, Inc."]
+
+
+def test_packet() -> None:
+    """What a device sends, as macwho reads it: length, type and data."""
+    assert bluetooth.packet({}, {}, []) is None
+    # A service of a maker's own has no number that macwho knows.
+    private = "12345678-1234-5678-1234-567812345678"
+    assert bluetooth.packet({}, {private: b"\x01"}, [private]) is None
+    assert bluetooth.packet(
+        {0x4C: b"\x12\x02"}, {HEART_RATE: b"\x01"}, [HEART_RATE]
+    ) == ("packet:05FF4C00120204160D180103030D18")
+    long = bluetooth.packet({1: bytes(300)}, {}, [])
+    assert long is not None
+    assert long.startswith("packet:FFFF0100")
+    assert len(long) == len("packet:") + 2 * 256
+
+
+def test_describe() -> None:
+    """Companies in messages come before the one of the address."""
+    service = {**AIRTAG, "registry": "Service", "name": "Heart Rate", "type": ""}
+    assert bluetooth.describe([AIRTAG], "Someone else", "")["group"] == AIRTAG_KEY
+    assert bluetooth.describe([service], "Maker", "")["group"] == "||Maker|Heart Rate"
+    reported = {**AIRTAG, "confidence": "reported"}
+    assert bluetooth.describe([reported], "", "")["likely"]
+    assert not bluetooth.describe([reported, AIRTAG], "", "")["likely"]
+    assert bluetooth.describe([], "", "a|b")["group"] == "a b|||"
+
+
+@pytest.mark.parametrize(
+    ("details", "public"),
+    [
+        ({"props": {"AddressType": "public"}}, True),
+        ({"props": {"AddressType": "random"}}, False),
+        # An adapter's own numbers mean something else than a proxy's.
+        ({"props": {"AddressType": "random"}, "address_type": 0}, False),
+        ({"props": {}, "address_type": 1}, False),
+        # A proxy: 0 is public, 1 is random.
+        ({"address_type": 0}, True),
+        ({"address_type": 1}, False),
+        ({}, False),
+        (None, False),
+    ],
+)
+def test_is_public(details: Any, public: bool) -> None:
+    """Only an address that is known to stay the same is public."""
+    assert bluetooth.is_public(details) is public
+
+
+async def test_real_bluetooth(
+    hass: HomeAssistant,
+    enable_bluetooth: None,
+    program: Any,
+    integration: None,
+    hass_ws_client: WebSocketGenerator,
+) -> None:
+    """Home Assistant's own Bluetooth, with one message."""
+    from homeassistant.components.bluetooth import async_get_advertisement_callback
+
+    program()
+    async_get_advertisement_callback(hass)(
+        info(ADDRESS, public=True, manufacturer_data=AIRTAG_DATA)
+    )
+    [device] = (await ask_nearby(hass, hass_ws_client))["result"]["devices"]
+    assert device["address"] == ADDRESS
+    assert device["public"]
+    assert device["types"] == ["AirTag"]
+
+
+async def test_no_bluetooth(
+    hass: HomeAssistant,
+    program: Any,
+    integration: None,
+    hass_ws_client: WebSocketGenerator,
+) -> None:
+    """Without Bluetooth nothing is nearby."""
+    program()
+    assert (await ask_nearby(hass, hass_ws_client))["result"]["devices"] == []
+    assert not bluetooth.is_listening(hass)
 
 
 async def test_answers_are_refreshed(ask: Ask, program: Any) -> None:
     """macwho's lists change, so old answers aren't kept for long."""
     log = program()
-    await ask(ADDRESS)
+    await ask(info(ADDRESS))
     with patch.object(bluetooth, "CACHE_SECONDS", -1):
-        await ask(ADDRESS)
+        await ask(info(ADDRESS))
     assert len(log.read_text().splitlines()) == 2
 
 
 async def test_not_installed(ask: Ask, program: Any) -> None:
     """Without macwho the card is told so. Installing it needs no restart."""
-    assert (await ask(ADDRESS))["result"] == {"macwho": "missing", "answers": {}}
+    result = (await ask(info(ADDRESS)))["result"]
+    assert result["macwho"] == "missing"
+    assert result["devices"][0]["address"] == ADDRESS
     program()
-    assert (await ask(ADDRESS))["result"]["macwho"] == "ok"
+    assert (await ask(info(ADDRESS)))["result"]["macwho"] == "ok"
 
 
 @pytest.mark.parametrize(
@@ -126,7 +250,7 @@ async def test_not_installed(ask: Ask, program: Any) -> None:
 async def test_version(ask: Ask, program: Any, version: str, status: str) -> None:
     """An older macwho doesn't know Bluetooth broadcasts."""
     program(version)
-    assert (await ask(ADDRESS))["result"]["macwho"] == status
+    assert (await ask(info(ADDRESS)))["result"]["macwho"] == status
 
 
 @pytest.mark.parametrize(
@@ -136,11 +260,11 @@ async def test_failure(ask: Ask, program: Any, extra: str) -> None:
     """A broken macwho isn't run again right away."""
     log = program(extra=extra)
     for _ in range(2):
-        assert (await ask(ADDRESS))["result"] == {"macwho": "failed", "answers": {}}
+        assert (await ask(info(ADDRESS)))["result"]["macwho"] == "failed"
     assert len(log.read_text().splitlines()) == 1
     program()
     with patch.object(bluetooth, "RETRY_SECONDS", -1):
-        assert (await ask(ADDRESS))["result"]["macwho"] == "ok"
+        assert (await ask(info(ADDRESS)))["result"]["macwho"] == "ok"
 
 
 async def test_program_that_does_not_run(
@@ -149,29 +273,7 @@ async def test_program_that_does_not_run(
     """For example, one for another processor."""
     program()
     (tmp_path / "macwho").write_bytes(b"\x7fELF junk")
-    assert (await ask(ADDRESS))["result"] == {"macwho": "failed", "answers": {}}
-
-
-@pytest.mark.parametrize(
-    "value",
-    [
-        "",
-        "--help",
-        "packet:",
-        "packet:0",
-        "packet:zz",
-        f"{ADDRESS}\n",
-        ADDRESS.lower(),
-        5,
-    ],
-)
-async def test_bad_input(ask: Ask, program: Any, value: Any) -> None:
-    """Nothing but addresses and packets reaches macwho."""
-    log = program()
-    answer = await ask(value)
-    assert not answer["success"]
-    assert answer["error"]["code"] == "invalid_format"
-    assert log.read_text() == ""
+    assert (await ask(info(ADDRESS)))["result"]["macwho"] == "failed"
 
 
 async def test_administrators_only(
@@ -179,4 +281,4 @@ async def test_administrators_only(
 ) -> None:
     """Like Home Assistant's own Bluetooth data."""
     hass_admin_user.groups = []
-    assert (await ask(ADDRESS))["error"]["code"] == "unauthorized"
+    assert (await ask(info(ADDRESS)))["error"]["code"] == "unauthorized"

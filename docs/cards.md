@@ -1,18 +1,18 @@
 # Dashboard card options
 
-Network Scanner comes with four cards: **Tiles**, **Devices**, **Activity** and [**Bluetooth**](#bluetooth). Everything here can be set in the card's own form; this page is for reference and for YAML.
+Network Scanner comes with five cards: **Tiles**, **Devices**, **Activity**, [**Bluetooth**](#bluetooth) and [**Bluetooth Activity**](bluetooth.md). Everything here can be set in the card's own form; this page is for reference and for YAML.
 
 The cards find Network Scanner's sensors by themselves, even if you've renamed them. If you scan several networks, they're shown together unless you pick one. Tapping **Active** or **Inactive** on the Tiles card switches every Devices card on the page.
 
 | Option | Cards | Description |
 |---|---|---|
-| `title` | Devices, Activity, Bluetooth | A title above the card. |
-| `max_height` | Devices, Activity, Bluetooth | Height in pixels after which the list scrolls. `0` for no limit. The default is 600, and 400 for Activity. |
-| `default_tab` | Devices | `active` (the default) or `inactive`. |
+| `title` | All but Tiles | A title above the card. |
+| `max_height` | All but Tiles | Height in pixels after which the list scrolls. `0` for no limit. The default is 600, and 400 for the activity cards. |
+| `default_tab` | Devices, Bluetooth | `active` (the default) or `inactive`. |
 | `show_tabs` | Devices | `false` to hide the tabs. |
 | `show_search` | Devices, Bluetooth | `false` to hide the search box. |
-| `show_actions` | Devices | `false` to hide **Name it** and **Ignore** on unknown devices. Only administrators see them. |
-| `max_events` | Activity | How many events to show, up to 50. The default is 30. |
+| `show_actions` | Devices, Bluetooth | `false` to hide **Name it** and **Ignore** on unknown devices. Only administrators see them. |
+| `max_events` | Activity, Bluetooth Activity | How many events to show, up to 50. The default is 30. |
 | `group` | Bluetooth | `false` to give every device a row of its own. |
 | `min_signal` | Bluetooth | The weakest signal to show, such as `-85`. Devices farther away are left out. |
 | `network` | Tiles, Devices, Activity | The device ID of one Network Scanner entry, if you scan several networks. Easiest to pick in the form. |
@@ -32,6 +32,10 @@ max_height: 500
 type: custom:network-scanner-activity-card
 title: Activity
 max_height: 300
+```
+
+```yaml
+type: custom:network-scanner-bluetooth-activity-card
 ```
 
 ```yaml
@@ -58,11 +62,12 @@ It needs:
 
 Good to know:
 
-- New devices get their type within about 10 seconds.
+- The card updates every 5 seconds.
 - Devices of the same kind share a row. Tap **Show** to see each one, and what it sends.
 - "(likely)" means that only one source describes this kind of message.
 - A company is the owner of a number in the message or address. It isn't always the maker: every Find My accessory uses Apple's number, for example.
-- Phones, AirTags and many others change their address regularly. So you can't name or ignore devices here, and there are no alerts, sensors or presence for them.
+- Phones, AirTags and many others change their address regularly. A new address looks like a new device.
+- By itself the card shows only what is nearby now. Turn on [Bluetooth tracking](bluetooth.md) for active and inactive tabs, names and history.
 
 ## If a card doesn't appear
 

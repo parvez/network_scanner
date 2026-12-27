@@ -9,6 +9,7 @@ What Network Scanner knows about each device, and the entities it adds.
 | `sensor.network_scanner_devices` | Number of [active devices](#active-and-inactive-devices). The `devices` attribute lists each one with [these fields](#device-fields). |
 | `sensor.network_scanner_inactive_devices` | Number of named devices that are [inactive](#active-and-inactive-devices). Its `devices` attribute lists them with the same fields, most recently seen first. |
 | `sensor.network_scanner_last_activity` | When something last happened, with recent [activity](#activity) in its `entries` attribute. |
+| `sensor.network_scanner_bluetooth_…` | Only with [Bluetooth tracking](bluetooth.md) on. |
 | `sensor.network_scanner_last_scan` | When the last successful scan finished (diagnostic). |
 | `button.network_scanner_scan_now` | Starts a scan immediately. Use the `button.press` action to scan from an automation. |
 | `device_tracker.<name>` | One per device in **Known devices**, unless **Create presence trackers** is off: `home` while it's active, `not_home` otherwise. See [Presence entities](#presence-entities). |

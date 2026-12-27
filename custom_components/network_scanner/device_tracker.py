@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from homeassistant.components.device_tracker import ScannerEntity
+from homeassistant.components.device_tracker import ScannerEntity, SourceType
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr, entity_registry as er
@@ -13,8 +13,10 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
 
+from .bluetooth_tracking import BluetoothTracking
 from .const import CONF_TRACKERS, DEFAULT_TRACKERS, DOMAIN
 from .coordinator import NetworkScannerConfigEntry, NetworkScannerCoordinator
+from .entity import BluetoothEntity
 
 # Scans run one at a time in the coordinator; entities only read results.
 PARALLEL_UPDATES = 0
@@ -23,6 +25,10 @@ PARALLEL_UPDATES = 0
 def _unique_id(entry_id: str, mac: str) -> str:
     # Per entry: two networks can both name the same device.
     return f"{entry_id}_{mac}"
+
+
+def _bluetooth_unique_id(entry_id: str, address: str) -> str:
+    return f"{entry_id}_bluetooth_{address}"
 
 
 async def async_setup_entry(
@@ -36,16 +42,20 @@ async def async_setup_entry(
     """
     coordinator = entry.runtime_data
     enabled = entry.options.get(CONF_TRACKERS, DEFAULT_TRACKERS)
+    tracking = coordinator.bluetooth
 
     # Saving Settings reloads the entry: drop trackers of devices taken out
     # of Known devices, or all of them once trackers are turned off, rather
     # than leave them unavailable forever.
     registry = er.async_get(hass)
-    wanted = (
-        {_unique_id(entry.entry_id, mac) for mac in coordinator.known_devices}
-        if enabled
-        else set()
-    )
+    wanted: set[str] = set()
+    if enabled:
+        wanted |= {_unique_id(entry.entry_id, mac) for mac in coordinator.known_devices}
+        if tracking is not None:
+            wanted |= {
+                _bluetooth_unique_id(entry.entry_id, address)
+                for address in tracking.known_devices
+            }
     for entity in er.async_entries_for_config_entry(registry, entry.entry_id):
         if entity.domain == Platform.DEVICE_TRACKER and entity.unique_id not in wanted:
             registry.async_remove(entity.entity_id)
@@ -65,6 +75,23 @@ async def async_setup_entry(
 
     _add_named_devices()
     entry.async_on_unload(coordinator.async_add_listener(_add_named_devices))
+
+    if tracking is None:
+        return
+    bluetooth_tracked: set[str] = set()
+
+    @callback
+    def _add_named_bluetooth_devices() -> None:
+        new = [a for a in tracking.known_devices if a not in bluetooth_tracked]
+        if new:
+            bluetooth_tracked.update(new)
+            async_add_entities(
+                NetworkScannerBluetoothTracker(tracking, entry.entry_id, address)
+                for address in new
+            )
+
+    _add_named_bluetooth_devices()
+    entry.async_on_unload(tracking.async_add_listener(_add_named_bluetooth_devices))
 
 
 @callback
@@ -226,3 +253,38 @@ class NetworkScannerTracker(
                 )
         self._attr_ip_address = (found or {}).get("ip") or None
         self._attr_hostname = (found or {}).get("hostname") or None
+
+
+class NetworkScannerBluetoothTracker(BluetoothEntity, ScannerEntity):
+    """Home while a named Bluetooth device is heard, away otherwise."""
+
+    _attr_source_type = SourceType.BLUETOOTH_LE
+
+    def __init__(
+        self, tracking: BluetoothTracking, entry_id: str, address: str
+    ) -> None:
+        """Initialize the tracker."""
+        super().__init__(tracking)
+        self._address = address
+        self._id = _bluetooth_unique_id(entry_id, address)
+
+    @property
+    def name(self) -> str | None:
+        """Return the name from the Bluetooth devices list."""
+        known = self.tracking.known_devices.get(self._address)
+        return known.name if known else None
+
+    @property
+    def unique_id(self) -> str:
+        """Return a unique ID per entry and device."""
+        return self._id
+
+    @property
+    def entity_registry_enabled_default(self) -> bool:
+        """Enable it: the device was named on purpose."""
+        return True
+
+    @property
+    def is_connected(self) -> bool:
+        """Return whether the device has been heard recently."""
+        return self.tracking.is_active(self._address)

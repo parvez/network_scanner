@@ -13,7 +13,13 @@ from .alerts import (
     parse_action_id,
     parse_ignore_action_id,
 )
-from .const import CONF_DEVICES, CONF_IGNORED_DEVICES, DOMAIN
+from .const import (
+    CONF_BLUETOOTH_DEVICES,
+    CONF_BLUETOOTH_IGNORED,
+    CONF_DEVICES,
+    CONF_IGNORED_DEVICES,
+    DOMAIN,
+)
 from .coordinator import NetworkScannerConfigEntry
 from .scanner import (
     add_ignored,
@@ -28,10 +34,20 @@ _LOGGER = logging.getLogger(__name__)
 async def async_name_device(
     hass: HomeAssistant, entry: NetworkScannerConfigEntry, mac: str, name: str
 ) -> None:
-    """Name a device in an entry's Known devices and show the name right away.
+    """Name a device in an entry's list of devices and show the name right away.
 
     ``mac`` must be normalized and ``name`` valid.
     """
+    tracking = entry.runtime_data.bluetooth
+    if tracking is not None and mac in tracking:
+        text = set_device_name(entry.options.get(CONF_BLUETOOTH_DEVICES, ""), mac, name)
+        hass.config_entries.async_update_entry(
+            entry, options={**entry.options, CONF_BLUETOOTH_DEVICES: text}
+        )
+        tracking.async_apply(known_devices=parse_device_list(text)[0])
+        # Unless it's on the network as well, that's all.
+        if mac not in entry.runtime_data.memory:
+            return
     text = set_device_name(entry.options.get(CONF_DEVICES, ""), mac, name)
     hass.config_entries.async_update_entry(
         entry, options={**entry.options, CONF_DEVICES: text}
@@ -45,8 +61,17 @@ async def async_ignore_device(
 ) -> None:
     """Add a device to an entry's ignored devices and hide it right away.
 
-    ``mac`` must be normalized.
+    ``mac`` must be normalized. Bluetooth devices have lists of their own.
     """
+    tracking = entry.runtime_data.bluetooth
+    if tracking is not None and mac in tracking:
+        text = add_ignored(entry.options.get(CONF_BLUETOOTH_IGNORED, ""), mac)
+        hass.config_entries.async_update_entry(
+            entry, options={**entry.options, CONF_BLUETOOTH_IGNORED: text}
+        )
+        tracking.async_apply(ignored=parse_ignored_list(text)[0])
+        if mac not in entry.runtime_data.memory:
+            return
     text = add_ignored(entry.options.get(CONF_IGNORED_DEVICES, ""), mac)
     hass.config_entries.async_update_entry(
         entry, options={**entry.options, CONF_IGNORED_DEVICES: text}
