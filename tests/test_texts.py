@@ -177,3 +177,13 @@ async def test_names_with_braces(hass: HomeAssistant, integration: None) -> None
         text(hass, "alert_back_message", name="{duration}", duration="1 h")
         == "{duration}, after 1 h"
     )
+
+
+def test_macwho_texts() -> None:
+    """The card's words for macwho's answers load, and are for known languages."""
+    found = re.search(r"const MACWHO_TEXTS = (\{.*?\n\});", CARDS, re.S)
+    assert found is not None
+    texts = json.loads(found[1])
+    assert set(texts) <= set(CARD_TEXTS)
+    for words in texts.values():
+        assert all(text.strip() and text != english for english, text in words.items())

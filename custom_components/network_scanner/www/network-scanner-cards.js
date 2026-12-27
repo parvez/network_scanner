@@ -258,6 +258,86 @@ const SERVICE_NAMES = {
   }
 };
 
+// What macwho says about Bluetooth devices. It arrives in English, so only the
+// texts that differ are listed. A new one shows in English. Also valid JSON.
+const MACWHO_TEXTS = {
+  "ru": {
+    "Owner nearby": "Владелец рядом",
+    "Away from its owner": "Вдали от владельца",
+    "Just left its owner": "Только что покинул владельца",
+    "On": "Включено",
+    "On standby": "В режиме ожидания",
+    "Off": "Выключено",
+    "Encrypted": "Зашифровано",
+    "Looking for a hotspot": "Ищет точку доступа",
+    "Offers a hotspot": "Раздаёт интернет",
+    "Ready to be set up": "Готово к настройке",
+    "Battery and temperature": "Батарея и температура",
+    "Changing ID": "Меняющийся идентификатор",
+    "ID": "Идентификатор",
+    "Link": "Ссылка",
+    "Hotspot": "Точка доступа",
+    "Unwanted tracking detection": "Обнаружение слежки",
+    "AirPods or Beats": "AirPods или Beats",
+    "Android device": "Устройство Android",
+    "Apple device": "Устройство Apple",
+    "BTHome device": "Устройство BTHome",
+    "Eddystone beacon": "Маячок Eddystone",
+    "Find Hub device": "Устройство Find Hub",
+    "Find My accessory": "Аксессуар Find My",
+    "Linux device": "Устройство Linux",
+    "Matter device": "Устройство Matter",
+    "Fitness machine": "Тренажёр",
+    "Treadmill": "Беговая дорожка",
+    "Cross trainer": "Эллиптический тренажёр",
+    "Exercise bike": "Велотренажёр",
+    "Rowing machine": "Гребной тренажёр",
+    "Stair climber": "Тренажёр-лестница",
+    "Step climber": "Степпер",
+    "HomeKit accessory": "Аксессуар HomeKit",
+    "HomeKit air conditioner": "Кондиционер HomeKit",
+    "HomeKit air purifier": "Очиститель воздуха HomeKit",
+    "HomeKit bridge": "Мост HomeKit",
+    "HomeKit button": "Кнопка HomeKit",
+    "HomeKit camera": "Камера HomeKit",
+    "HomeKit dehumidifier": "Осушитель воздуха HomeKit",
+    "HomeKit door": "Дверь HomeKit",
+    "HomeKit fan": "Вентилятор HomeKit",
+    "HomeKit faucet": "Кран HomeKit",
+    "HomeKit garage door opener": "Привод гаражных ворот HomeKit",
+    "HomeKit heater": "Обогреватель HomeKit",
+    "HomeKit humidifier": "Увлажнитель воздуха HomeKit",
+    "HomeKit light": "Светильник HomeKit",
+    "HomeKit lock": "Замок HomeKit",
+    "HomeKit outlet": "Розетка HomeKit",
+    "HomeKit range extender": "Повторитель HomeKit",
+    "HomeKit security system": "Охранная система HomeKit",
+    "HomeKit sensor": "Датчик HomeKit",
+    "HomeKit shower": "Душ HomeKit",
+    "HomeKit sprinkler": "Система полива HomeKit",
+    "HomeKit switch": "Выключатель HomeKit",
+    "HomeKit thermostat": "Термостат HomeKit",
+    "HomeKit window": "Окно HomeKit",
+    "HomeKit window covering": "Шторы HomeKit",
+    "Samsung TV": "Телевизор Samsung",
+    "Samsung audio device": "Аудиоустройство Samsung",
+    "Samsung device": "Устройство Samsung",
+    "Samsung fridge": "Холодильник Samsung",
+    "Samsung home appliance": "Бытовая техника Samsung",
+    "Samsung monitor": "Монитор Samsung",
+    "Tracker": "Трекер",
+    "Tracker on Amazon's network": "Трекер в сети Amazon",
+    "Tracker on Apple's network": "Трекер в сети Apple",
+    "Tracker on Google's network": "Трекер в сети Google",
+    "Tracker on Samsung's network": "Трекер в сети Samsung",
+    "Windows IoT device": "Устройство Windows IoT",
+    "Windows desktop": "Компьютер с Windows",
+    "Windows laptop": "Ноутбук с Windows",
+    "Windows phone": "Телефон с Windows",
+    "Windows tablet": "Планшет с Windows"
+  }
+};
+
 let language = "en";
 
 /** Use the language in the user's profile, or English if it isn't translated. */
@@ -281,6 +361,8 @@ function t(key, values = {}) {
 }
 
 const serviceLabel = (service) => SERVICE_NAMES[language]?.[service.type] || service.label;
+
+const macwhoText = (text) => MACWHO_TEXTS[language]?.[text] || text;
 
 /* ---------- Data ---------- */
 
@@ -1293,15 +1375,16 @@ class BluetoothCard extends DevicesCard {
     // the messages name nobody.
     const kin = unique(owned.length ? owned.map((m) => m.name) : [vendor]);
     const typed = messages.filter((m) => m.type);
-    const types = unique(typed.map((m) => m.type));
+    const kind = unique(typed.map((m) => m.type)).join(", ");
+    const types = unique(typed.map((m) => macwhoText(m.type)));
     const type = types.length && typed.every((m) => m.confidence === "reported")
       ? t("likely", { text: types.join(", ") }) : types.join(", ");
     return {
-      ad, messages, vendor, companies, kin, type,
+      ad, messages, vendor, companies, kin, kind, type,
       name: ad.name && ad.name.replaceAll("-", ":").toUpperCase() !== ad.address ? ad.name : "",
       services: unique(messages.filter((m) => !owned.includes(m)).map((m) => m.name)),
-      statuses: unique(messages.map((m) => m.status)),
-      kinds: unique(messages.map((m) => m.message)),
+      statuses: unique(messages.map((m) => macwhoText(m.status))),
+      kinds: unique(messages.map((m) => macwhoText(m.message))),
     };
   }
 
@@ -1364,7 +1447,7 @@ class BluetoothCard extends DevicesCard {
   }
 
   searchText({ ad, name, type, companies, statuses, kinds, messages }) {
-    return [name, ad.address, type, ...companies, ...statuses, ...kinds, ...messages.flatMap((m) => [m.id, m.name])]
+    return [name, ad.address, type, ...companies, ...statuses, ...kinds, ...messages.flatMap((m) => [m.id, m.name, m.type, m.status])]
       .join(" ").toLowerCase();
   }
 
@@ -1376,7 +1459,7 @@ class BluetoothCard extends DevicesCard {
     const rows = [];
     for (const { id, name } of new Map(messages.map((m) => [m.id, m])).values()) {
       const said = unique(messages.filter((m) => m.id === id).map((m) => {
-        const text = unique([m.type, m.message, m.status]).join(", ");
+        const text = unique([m.type, m.message, m.status]).map(macwhoText).join(", ");
         return text && m.confidence === "reported" ? t("likely", { text }) : text;
       }));
       const service = id.startsWith("service:");
@@ -1416,7 +1499,7 @@ class BluetoothCard extends DevicesCard {
     const statuses = unique(group.flatMap((device) => device.statuses))
       .map((status) => (count(status) === group.length ? status : `${status} (${count(status)})`));
     const lines = [first.name ? first.type : "", first.type ? "" : first.services.join(", "), companies.filter((c) => c !== title).join(", "), statuses.join(", ")];
-    const symbol = pick(BLUETOOTH_ICONS, first.type) || pick(WORD_ICONS, first.type) || pick(WORD_ICONS, first.name) || "bluetooth";
+    const symbol = pick(BLUETOOTH_ICONS, first.kind) || pick(WORD_ICONS, first.kind) || pick(WORD_ICONS, first.name) || "bluetooth";
     return (
       `<div class="device" data-mac="${esc(mac)}" style="--c:${deviceColor({ vendor: companies[0], name: title })}"><div class="top">` +
       `<div class="pic">${icon(symbol)}</div>` +
