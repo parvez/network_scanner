@@ -36,7 +36,7 @@ Devices that aren't in the list show as `Unknown Device`, except Home Assistant'
   - **Create presence trackers**: on by default, giving each device in **Known devices** a [device tracker](devices.md#presence-entities). Turn it off if another integration, such as your router's, already tracks your devices. Turning it off removes Network Scanner's trackers and takes them off any people. The device lists, alerts and events keep working.
 - **Name a new device** lists the unknown devices Network Scanner has seen, so you can name one without typing its MAC address.
 - **Forget devices** deletes the unknown devices you pick from that list. See [Forgetting devices](#forgetting-devices).
-- **Bluetooth** turns on [Bluetooth tracking](bluetooth.md), and has its own lists of known and ignored devices. It's there if Home Assistant has Bluetooth.
+- **Bluetooth** turns [Bluetooth tracking](bluetooth.md) on or off, and has its own lists of known and ignored devices. It's there if Home Assistant has Bluetooth.
 - **Reconfigure** (in the ⋮ menu) changes the IP range.
 
 Extra nmap arguments are added after `-sn` (ping scan), for example `-T4 --host-timeout 5s` to speed up scans of large ranges. Options that read or write files or run scripts aren't allowed.

@@ -1,4 +1,4 @@
-"""Following Bluetooth devices over time, if it's turned on.
+"""Following Bluetooth devices over time, unless it's turned off.
 
 A device with a public address keeps it, so it's followed like one on the
 network: active or inactive, with its history, and a name if it gets one.
@@ -13,6 +13,7 @@ from collections.abc import Callable, Collection
 from datetime import datetime, timedelta
 from typing import Any, TypedDict
 
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.storage import Store
@@ -20,6 +21,7 @@ from homeassistant.util import dt as dt_util
 
 from .bluetooth import async_nearby, is_listening
 from .const import (
+    CONF_BLUETOOTH_TRACKING,
     DOMAIN,
     MAX_ACTIVITY,
     STATUS_ACTIVE,
@@ -71,6 +73,28 @@ class _Data(TypedDict):
     devices: dict[str, _Device]
     kinds: dict[str, _Kind]
     activity: list[dict[str, Any]]
+
+
+def tracks_bluetooth(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """Return whether an entry follows Bluetooth devices, as chosen or by default.
+
+    By default the first entry does, if Home Assistant has an adapter or a
+    proxy: every entry would hear the same devices.
+    """
+    if (chosen := entry.options.get(CONF_BLUETOOTH_TRACKING)) is not None:
+        return bool(chosen)
+    # Each adapter and proxy is an entry. The integration itself is loaded
+    # without any, too.
+    if not hass.config_entries.async_entries(
+        "bluetooth", include_ignore=False, include_disabled=False
+    ):
+        return False
+    entries = hass.config_entries.async_entries(
+        DOMAIN, include_ignore=False, include_disabled=False
+    )
+    return entries[0].entry_id == entry.entry_id and not any(
+        other.options.get(CONF_BLUETOOTH_TRACKING) for other in entries
+    )
 
 
 def kind_parts(key: str) -> dict[str, Any]:
