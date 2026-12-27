@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Collection
 from datetime import datetime, timedelta
+import re
 from typing import Any, TypedDict
 
 from homeassistant.config_entries import ConfigEntry
@@ -75,6 +76,10 @@ class _Data(TypedDict):
     activity: list[dict[str, Any]]
 
 
+# Company IDs, where macwho has no name for them.
+_NUMBERS = re.compile(r"0x[0-9A-F]{4}(, 0x[0-9A-F]{4})*")
+
+
 def tracks_bluetooth(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Return whether an entry follows Bluetooth devices, as chosen or by default.
 
@@ -109,8 +114,13 @@ def kind_parts(key: str) -> dict[str, Any]:
 
 
 def kind_name(key: str) -> str:
-    """Return what to call a kind, or an empty text if nothing is known."""
-    return next((part for part in key.split("|") if part), "")
+    """Return what to call a kind, or an empty text if nothing is known.
+
+    A company's number isn't a name: once macwho works, it's another kind.
+    """
+    return next(
+        (part for part in key.split("|") if part and not _NUMBERS.fullmatch(part)), ""
+    )
 
 
 def _store(hass: HomeAssistant, entry_id: str) -> Store[_Data]:

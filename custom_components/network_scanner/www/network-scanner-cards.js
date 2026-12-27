@@ -44,6 +44,7 @@ const TEXTS = {
     "not_set_up": "Network Scanner isn't set up yet, or its sensors are disabled.",
     "waiting": "Waiting for a scan to finish. If this stays, check Network Scanner under Settings > Devices & services.",
     "unknown_device": "Unknown Device",
+    "company_number": "Company {id}",
     "unknown_vendor": "Unknown",
     "new_badge": "NEW",
     "no_ip": "No IP address yet",
@@ -153,6 +154,7 @@ const TEXTS = {
     "not_set_up": "Network Scanner ещё не настроен, или его датчики отключены.",
     "waiting": "Ожидание завершения сканирования. Если это сообщение не исчезает, проверьте Network Scanner в разделе «Настройки > Устройства и службы».",
     "unknown_device": "Неизвестное устройство",
+    "company_number": "Компания {id}",
     "unknown_vendor": "Неизвестно",
     "new_badge": "НОВОЕ",
     "no_ip": "IP-адреса пока нет",
@@ -1239,6 +1241,10 @@ function typeText({ types = [], likely }) {
 /** What to call a Bluetooth device or a kind of them, without a name from Network Scanner. */
 const kindTitle = (own, device, company) => own || typeText(device) || company || t("unknown_device");
 
+/** Companies that macwho has no name for come as numbers. */
+const companyText = (company) =>
+  /^0x[0-9A-F]{4}(, 0x[0-9A-F]{4})*$/.test(company || "") ? t("company_number", { id: company }) : company;
+
 const bluetoothIcon = (...texts) =>
   texts.map((text) => pick(BLUETOOTH_ICONS, text) || pick(WORD_ICONS, text)).find(Boolean) || "bluetooth";
 
@@ -1369,9 +1375,9 @@ class BluetoothCard extends DevicesCard {
 
   /** Rows without tracking: everything nearby. */
   liveRows() {
-    // Without macwho nothing says what is of the same kind.
-    const alone = this._config.group === false || ["missing", "old"].includes(this._macwho);
-    return this.groups([...this._ads.values()].filter((ad) => this.strongEnough(ad)), (ad) => !alone && !ad.name);
+    // Devices that nothing is known about aren't of the same kind.
+    const together = (ad) => this._config.group !== false && !ad.name && /[^|]/.test(ad.group);
+    return this.groups([...this._ads.values()].filter((ad) => this.strongEnough(ad)), together);
   }
 
   /** Rows with tracking: {active, inactive}. */
@@ -1464,7 +1470,7 @@ class BluetoothCard extends DevicesCard {
     const said = (item) => [item.name, item.own_name, item.mac, item.type, ...item.types, typeText(item), item.vendor, item.services];
     return [
       ...(followed ? said(followed) : []), ...(kind ? said(kind) : []),
-      ...group.flatMap((ad) => [ad.name, ad.address, typeText(ad), ...ad.companies, ...ad.messages.flatMap((m) =>
+      ...group.flatMap((ad) => [ad.name, ad.address, typeText(ad), ...ad.companies, ...ad.numbers, ...ad.messages.flatMap((m) =>
         [m.id, m.name, m.type, m.status, macwhoText(m.status), macwhoText(m.message)])]),
     ].join(" ").toLowerCase();
   }
@@ -1513,7 +1519,8 @@ class BluetoothCard extends DevicesCard {
     const about = ad || kind || followed;
     const own = followed ? followed.own_name : about.name;
     // What the address says counts for one device, but not for a kind.
-    const companies = ad ? (single ? unique([...ad.companies, ad.vendor]) : ad.companies) : [about.vendor];
+    const makers = ad && !ad.companies.length ? [companyText(ad.numbers.join(", "))] : ad?.companies;
+    const companies = ad ? unique([...makers, single ? ad.vendor : ""]) : [companyText(about.vendor)];
     const named = followed && !isUnknown(followed) ? followed.name : "";
     const title = named || kindTitle(own, about, companies[0]);
     const type = typeText(about);

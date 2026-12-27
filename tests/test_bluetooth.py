@@ -97,8 +97,9 @@ async def test_nearby(ask: Ask, program: Any) -> None:
         "likely": False,
         "statuses": [],
         "companies": [],
+        "numbers": ["0x004C"],
         "services": [],
-        "group": "|||",
+        "group": "||0x004C|",
         "manufacturer_data": {"0x004C": "12021003"},
         "service_data": {"180D": "01"},
         "raw": "020106",
@@ -171,6 +172,20 @@ def test_describe() -> None:
     assert bluetooth.describe([reported], "", "")["likely"]
     assert not bluetooth.describe([reported, AIRTAG], "", "")["likely"]
     assert bluetooth.describe([], "", "a|b")["group"] == "a b|||"
+
+
+def test_describe_by_number() -> None:
+    """Without a name from macwho, the company's number tells kinds apart."""
+    unnamed = bluetooth.describe([], "", "", [0x75, 0x4C])
+    assert unnamed["numbers"] == ["0x004C", "0x0075"]
+    assert unnamed["companies"] == []
+    assert unnamed["group"] == "||0x004C, 0x0075|"
+    for known in (
+        bluetooth.describe([AIRTAG], "", "", [0x4C]),
+        bluetooth.describe([], "Maker", "", [0x4C]),
+    ):
+        assert known["numbers"] == []
+        assert "0x" not in known["group"]
 
 
 @pytest.mark.parametrize(

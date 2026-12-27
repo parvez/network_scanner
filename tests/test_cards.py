@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Coroutine
+import hashlib
 from http import HTTPStatus
 import json
 from pathlib import Path
@@ -32,7 +33,9 @@ async def test_cards_are_served_and_loaded(
     with patch("custom_components.network_scanner.cards.add_extra_js_url") as add_url:
         assert await async_setup_component(hass, DOMAIN, {})
     version = json.loads((INTEGRATION / "manifest.json").read_text())["version"]
-    add_url.assert_called_once_with(hass, f"{CARDS_URL}?v={version}")
+    content = (INTEGRATION / "www" / "network-scanner-cards.js").read_bytes()
+    digest = hashlib.sha256(content).hexdigest()[:8]
+    add_url.assert_called_once_with(hass, f"{CARDS_URL}?v={version}-{digest}")
 
     client = await hass_client_no_auth()
     response = await client.get(CARDS_URL)

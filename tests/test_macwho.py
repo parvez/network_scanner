@@ -89,11 +89,43 @@ def test_slow_macwho_is_stopped(tmp_path: Path, fake_nmap: FakeNmap) -> None:
         assert scanned_vendors(tmp_path)[BROTHER] == "Brother"
 
 
-def test_find_prefers_the_path(tmp_path: Path) -> None:
-    """A macwho on PATH is used before one in the configuration folder."""
-    local = fake_macwho(tmp_path, {})
+@pytest.mark.parametrize(
+    ("on_path", "in_folder", "expected"),
+    [
+        ("v0.4.0", "v0.6.0", "folder"),
+        ("v0.10.0", "v0.6.0", "path"),
+        ("v0.6.0", "v0.6.0", "path"),
+        # Built by hand, so there is no number.
+        ("v0.6.0", "dev", "folder"),
+        # A program that doesn't run is never newer.
+        (None, "v0.1.0", "folder"),
+        ("v0.1.0", None, "path"),
+    ],
+)
+def test_find_uses_the_newest(
+    tmp_path: Path, on_path: str | None, in_folder: str | None, expected: str
+) -> None:
+    """A copy in the configuration folder can replace an old one, and only that."""
+    macwho._versions.clear()
+    programs = {}
+    for name, version in {"path": on_path, "folder": in_folder}.items():
+        folder = tmp_path / name
+        folder.mkdir()
+        programs[name] = folder / "macwho"
+        programs[name].write_text(
+            f"#!/bin/sh\necho {version}\n" if version else "#!/no/such/program\n"
+        )
+        programs[name].chmod(0o755)
+    with patch("shutil.which", return_value=str(programs["path"])):
+        found = macwho.find(str(tmp_path / "folder"))
+    assert found == str(programs[expected])
+
+
+def test_find_in_one_place(tmp_path: Path) -> None:
+    """One macwho is enough, on PATH or in the configuration folder."""
     with patch("shutil.which", return_value="/usr/bin/macwho"):
         assert macwho.find(str(tmp_path)) == "/usr/bin/macwho"
+    local = fake_macwho(tmp_path, {})
     with patch("shutil.which", return_value=None):
         assert macwho.find(str(tmp_path)) == local
         Path(local).chmod(0o644)

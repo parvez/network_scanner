@@ -172,8 +172,17 @@ def _unique(items: Iterable[str]) -> list[str]:
     return list(dict.fromkeys(item for item in items if item))
 
 
-def describe(messages: list[dict[str, Any]], vendor: str, name: str) -> dict[str, Any]:
-    """Return what a device is, from macwho's answers and the name it sends."""
+def describe(
+    messages: list[dict[str, Any]],
+    vendor: str,
+    name: str,
+    numbers: Iterable[int] = (),
+) -> dict[str, Any]:
+    """Return what a device is, from macwho's answers and the name it sends.
+
+    ``numbers`` are the company IDs in its messages. They tell kinds apart when
+    macwho can't name anybody.
+    """
     owners = _unique(m["name"] for m in messages if m["registry"] in _OWNERS)
     services = _unique(m["name"] for m in messages if m["registry"] not in _OWNERS)
     typed = [m for m in messages if m["type"]]
@@ -181,12 +190,13 @@ def describe(messages: list[dict[str, Any]], vendor: str, name: str) -> dict[str
     # An address can match a company by chance, so it only counts for the kind
     # of device if the messages name nobody.
     companies = owners or _unique([vendor])
+    unnamed = [] if types or companies else [f"0x{n:04X}" for n in sorted(numbers)]
     # Devices with the same key are of the same kind. The first part that isn't
     # empty is its name.
     key = [
         name,
         ", ".join(types),
-        ", ".join(companies),
+        ", ".join(companies or unnamed),
         "" if types else ", ".join(services),
     ]
     return {
@@ -195,6 +205,7 @@ def describe(messages: list[dict[str, Any]], vendor: str, name: str) -> dict[str
         "likely": bool(typed) and all(m["confidence"] == "reported" for m in typed),
         "statuses": _unique(m["status"] for m in messages),
         "companies": companies,
+        "numbers": unnamed,
         "services": services,
         "group": "|".join(part.replace("|", " ") for part in key),
     }
@@ -251,7 +262,7 @@ async def async_nearby(hass: HomeAssistant) -> dict[str, Any]:
                     "source": info.source,
                     "vendor": vendor,
                     "messages": messages,
-                    **describe(messages, vendor, name),
+                    **describe(messages, vendor, name, info.manufacturer_data),
                     "manufacturer_data": {
                         f"0x{company:04X}": data.hex()
                         for company, data in info.manufacturer_data.items()

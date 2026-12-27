@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import logging
 from pathlib import Path
 
@@ -30,6 +31,9 @@ async def async_setup_cards(hass: HomeAssistant) -> None:
     await hass.http.async_register_static_paths(
         [StaticPathConfig(CARDS_URL, str(path), cache_headers=True)]
     )
-    # The version makes browsers fetch the cards again after an update.
+    # The version makes browsers fetch the cards again after an update. A beta
+    # has the same one as the release, so it takes a part of the content as well.
     integration = await async_get_integration(hass, DOMAIN)
-    add_extra_js_url(hass, f"{CARDS_URL}?v={integration.version}")
+    content = await hass.async_add_executor_job(path.read_bytes)
+    digest = hashlib.sha256(content).hexdigest()[:8]
+    add_extra_js_url(hass, f"{CARDS_URL}?v={integration.version}-{digest}")
