@@ -57,7 +57,7 @@ The card lists the Bluetooth devices around you with their type, company and sig
 It needs:
 
 - **Bluetooth in Home Assistant**, from an adapter or a Bluetooth proxy. Without it, the card isn't offered under **Add card**.
-- **[macwho](configuration.md#vendor-names-from-macwho) 0.6.0 or later**, to say what a device is and who makes it. Without it, the card shows only addresses, signals, the names that devices send themselves, and companies by number, such as "Company 0x004C".
+- **[macwho](configuration.md#vendor-names-from-macwho) 0.6.0 or later**, to say what a device is and who makes it. With 0.7.0 or later, the card also shows values that devices send, such as the battery level of an AirTag or the temperature of a [BTHome](https://bthome.io) sensor, and what each part of a packet says. Without it, the card shows only addresses, signals, the names that devices send themselves, and companies by number, such as "Company 0x004C".
 - **An administrator**, for signals and details. Other users see only what [Bluetooth tracking](bluetooth.md) knows.
 
 Good to know:

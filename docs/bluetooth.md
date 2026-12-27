@@ -7,7 +7,7 @@ The [Bluetooth card](cards.md#bluetooth) shows what is nearby now. Tracking also
   <img alt="Two cards with Bluetooth tracking on. Bluetooth has an Active and an Inactive tab, devices with a 24-hour bar, and counts such as three AirTags. Bluetooth activity shows a light that left and came back, and AirTags going from 2 to 3" src="https://raw.githubusercontent.com/parvez/network_scanner/main/docs/images/bluetooth-tracking.png" width="760">
 </picture>
 
-It needs Bluetooth in Home Assistant, from an adapter or a Bluetooth proxy, and [macwho](configuration.md#vendor-names-from-macwho) 0.6.0 or later to know what the devices are.
+It needs Bluetooth in Home Assistant, from an adapter or a Bluetooth proxy, and [macwho](configuration.md#vendor-names-from-macwho) 0.6.0 or later to know what the devices are. Version 0.7.0 adds battery levels and other values.
 
 To see it, add the **Bluetooth** and **Bluetooth Activity** cards to a dashboard.
 
