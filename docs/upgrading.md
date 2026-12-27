@@ -2,6 +2,10 @@
 
 What changed in each version. You can update straight to the newest one.
 
+## Upgrading to 3.10
+
+Nothing needs changing. [Bluetooth tracking](bluetooth.md) is new, and off until you turn it on. After updating, restart Home Assistant and refresh the page without the cache.
+
 ## Upgrading to 3.9
 
 Nothing needs changing. If Home Assistant has Bluetooth, there is a new [Bluetooth card](cards.md#bluetooth). It needs [macwho](configuration.md#vendor-names-from-macwho) 0.6.0 or later to say what the devices are. After updating, restart Home Assistant and refresh the page without the cache.

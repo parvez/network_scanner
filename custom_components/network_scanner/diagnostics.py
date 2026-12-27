@@ -7,7 +7,13 @@ from typing import Any
 from homeassistant.components.diagnostics import async_redact_data
 from homeassistant.core import HomeAssistant
 
-from .const import CONF_DEVICES, CONF_IGNORED_DEVICES
+from .const import (
+    CONF_BLUETOOTH_DEVICES,
+    CONF_BLUETOOTH_IGNORED,
+    CONF_BLUETOOTH_KINDS,
+    CONF_DEVICES,
+    CONF_IGNORED_DEVICES,
+)
 from .coordinator import NetworkScannerConfigEntry
 
 # Device names and MAC addresses identify people's devices; IPs and vendors
@@ -16,6 +22,10 @@ from .coordinator import NetworkScannerConfigEntry
 TO_REDACT = {
     CONF_DEVICES,
     CONF_IGNORED_DEVICES,
+    CONF_BLUETOOTH_DEVICES,
+    CONF_BLUETOOTH_IGNORED,
+    # A kind can be named after what a device calls itself.
+    CONF_BLUETOOTH_KINDS,
     "mac",
     "name",
     "hostname",
@@ -47,6 +57,14 @@ async def async_get_config_entry_diagnostics(
         "history_since": (
             coordinator.memory.history_since.isoformat()
             if coordinator.memory.history_since
+            else None
+        ),
+        "bluetooth": (
+            {
+                "listening": coordinator.bluetooth.listening,
+                **coordinator.bluetooth.size,
+            }
+            if coordinator.bluetooth is not None
             else None
         ),
         "last_update_success": coordinator.last_update_success,

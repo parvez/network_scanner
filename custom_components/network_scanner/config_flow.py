@@ -36,8 +36,13 @@ from homeassistant.helpers.selector import (
 from homeassistant.util import dt as dt_util
 
 from .alerts import async_clear_alerts
+from .bluetooth_tracking import kind_name, kind_parts
 from .const import (
     CONF_BACK_ALERT_AFTER,
+    CONF_BLUETOOTH_DEVICES,
+    CONF_BLUETOOTH_IGNORED,
+    CONF_BLUETOOTH_KINDS,
+    CONF_BLUETOOTH_TRACKING,
     CONF_DEVICES,
     CONF_EXTRA_ARGUMENTS,
     CONF_IGNORED_DEVICES,
@@ -172,13 +177,16 @@ def _validate_ip_range(
 
 
 def _validate_ignored(
-    user_input: dict[str, Any], errors: dict[str, str], placeholders: dict[str, str]
+    user_input: dict[str, Any],
+    errors: dict[str, str],
+    placeholders: dict[str, str],
+    field: str = CONF_IGNORED_DEVICES,
 ) -> str:
     """Return the ignored devices text, recording an error if any line is invalid."""
-    text = user_input.get(CONF_IGNORED_DEVICES, "")
+    text = user_input.get(field, "")
     _, bad_lines = parse_ignored_list(text)
     if bad_lines:
-        errors[CONF_IGNORED_DEVICES] = "invalid_ignored"
+        errors[field] = "invalid_ignored"
         shown = ", ".join(str(line) for line in bad_lines[:_MAX_LINES_REPORTED])
         if len(bad_lines) > _MAX_LINES_REPORTED:
             shown += ", …"
@@ -187,14 +195,17 @@ def _validate_ignored(
 
 
 def _validate_devices(
-    user_input: dict[str, Any], errors: dict[str, str], placeholders: dict[str, str]
+    user_input: dict[str, Any],
+    errors: dict[str, str],
+    placeholders: dict[str, str],
+    field: str = CONF_DEVICES,
 ) -> str:
     """Return the device list text, recording an error if any line is invalid."""
-    text = user_input.get(CONF_DEVICES, "")
+    text = user_input.get(field, "")
     # Parse before stripping, so line numbers match what the user sees.
     _, bad_lines = parse_device_list(text)
     if bad_lines:
-        errors[CONF_DEVICES] = "invalid_devices"
+        errors[field] = "invalid_devices"
         shown = ", ".join(str(line) for line in bad_lines[:_MAX_LINES_REPORTED])
         if len(bad_lines) > _MAX_LINES_REPORTED:
             shown += ", …"
@@ -380,9 +391,12 @@ class NetworkScannerOptionsFlow(OptionsFlowWithReload):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Choose what to change."""
-        return self.async_show_menu(
-            step_id="init", menu_options=["settings", "name_device", "forget_devices"]
-        )
+        menu = ["settings", "name_device", "forget_devices"]
+        if "bluetooth" in self.hass.config.components or self.config_entry.options.get(
+            CONF_BLUETOOTH_TRACKING
+        ):
+            menu.append("bluetooth")
+        return self.async_show_menu(step_id="init", menu_options=menu)
 
     async def async_step_settings(
         self, user_input: dict[str, Any] | None = None
@@ -411,6 +425,8 @@ class NetworkScannerOptionsFlow(OptionsFlowWithReload):
                     )
                 return self.async_create_entry(
                     data={
+                        # The Bluetooth options have a screen of their own.
+                        **self.config_entry.options,
                         CONF_DEVICES: devices,
                         CONF_SCAN_INTERVAL: int(user_input[CONF_SCAN_INTERVAL]),
                         CONF_INACTIVE_AFTER: int(user_input[CONF_INACTIVE_AFTER]),
@@ -443,6 +459,96 @@ class NetworkScannerOptionsFlow(OptionsFlowWithReload):
             errors=errors,
             description_placeholders=placeholders,
         )
+
+    async def async_step_bluetooth(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Turn Bluetooth tracking on or off, and change its lists."""
+        options = self.config_entry.options
+        errors: dict[str, str] = {}
+        placeholders: dict[str, str] = {}
+
+        if user_input is not None:
+            devices = _validate_devices(
+                user_input, errors, placeholders, CONF_BLUETOOTH_DEVICES
+            )
+            ignored = _validate_ignored(
+                user_input, errors, placeholders, CONF_BLUETOOTH_IGNORED
+            )
+            if not errors:
+                return self.async_create_entry(
+                    data={
+                        **options,
+                        CONF_BLUETOOTH_TRACKING: user_input[CONF_BLUETOOTH_TRACKING],
+                        CONF_BLUETOOTH_DEVICES: merge_device_names(
+                            devices,
+                            self._shown_devices or "",
+                            options.get(CONF_BLUETOOTH_DEVICES, ""),
+                        ),
+                        CONF_BLUETOOTH_IGNORED: merge_ignored(
+                            ignored,
+                            self._shown_ignored or "",
+                            options.get(CONF_BLUETOOTH_IGNORED, ""),
+                        ),
+                        CONF_BLUETOOTH_KINDS: user_input.get(CONF_BLUETOOTH_KINDS, []),
+                    }
+                )
+        else:
+            self._shown_devices = options.get(CONF_BLUETOOTH_DEVICES, "")
+            self._shown_ignored = options.get(CONF_BLUETOOTH_IGNORED, "")
+
+        fields: dict[vol.Marker, Any] = {
+            vol.Required(CONF_BLUETOOTH_TRACKING, default=False): BooleanSelector(),
+            vol.Optional(CONF_BLUETOOTH_DEVICES): TextSelector(
+                TextSelectorConfig(multiline=True)
+            ),
+            vol.Optional(CONF_BLUETOOTH_IGNORED): TextSelector(
+                TextSelectorConfig(multiline=True)
+            ),
+        }
+        if kinds := self._bluetooth_kinds():
+            fields[vol.Optional(CONF_BLUETOOTH_KINDS)] = SelectSelector(
+                SelectSelectorConfig(
+                    options=kinds, multiple=True, mode=SelectSelectorMode.DROPDOWN
+                )
+            )
+        return self.async_show_form(
+            step_id="bluetooth",
+            data_schema=self.add_suggested_values_to_schema(
+                vol.Schema(fields), user_input or options
+            ),
+            errors=errors,
+            description_placeholders=placeholders,
+        )
+
+    def _bluetooth_kinds(self) -> list[SelectOptionDict]:
+        """Return the kinds heard so far and those picked before, to pick from."""
+        entry = self.config_entry
+        keys = set(entry.options.get(CONF_BLUETOOTH_KINDS, []))
+        if (
+            entry.state is ConfigEntryState.LOADED
+            and (tracking := entry.runtime_data.bluetooth) is not None
+        ):
+            keys |= {kind["key"] for kind in tracking.kinds}
+        labels = {}
+        for key in keys:
+            if not kind_name(key):
+                continue
+            parts = kind_parts(key)
+            labels[key] = " · ".join(
+                part
+                for part in (
+                    parts["name"],
+                    ", ".join(parts["types"]),
+                    parts["services"],
+                    parts["vendor"],
+                )
+                if part
+            )
+        return [
+            SelectOptionDict(value=key, label=label)
+            for key, label in sorted(labels.items(), key=lambda item: item[1].lower())
+        ]
 
     async def async_step_name_device(
         self, user_input: dict[str, Any] | None = None

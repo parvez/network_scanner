@@ -28,6 +28,14 @@ MAX_BACK_ALERT_AFTER: Final = 2592000  # 30 days
 CONF_TRACKERS: Final = "trackers"
 DEFAULT_TRACKERS: Final = True
 
+# Following Bluetooth devices over time. Off unless it's turned on. The lists
+# are like the ones for the network, but separate.
+CONF_BLUETOOTH_TRACKING: Final = "bluetooth_tracking"
+CONF_BLUETOOTH_DEVICES: Final = "bluetooth_devices"
+CONF_BLUETOOTH_IGNORED: Final = "bluetooth_ignored"
+# The kinds of devices that get a sensor with how many there are.
+CONF_BLUETOOTH_KINDS: Final = "bluetooth_kinds"
+
 DEFAULT_IP_RANGE: Final = "192.168.1.0/24"
 DEFAULT_SCAN_INTERVAL: Final = 900  # seconds (15 minutes)
 MIN_SCAN_INTERVAL: Final = 60
@@ -75,6 +83,7 @@ UNKNOWN_VENDOR: Final = "Unknown"
 
 ATTR_DEVICES: Final = "devices"
 ATTR_ENTRIES: Final = "entries"
+ATTR_KINDS: Final = "kinds"
 
 # Fired the first time an entry sees a device that isn't in Known devices.
 EVENT_NEW_DEVICE: Final = "network_scanner_new_device"

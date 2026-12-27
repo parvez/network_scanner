@@ -17,6 +17,7 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
+from .bluetooth_tracking import BluetoothTracking
 from .const import (
     CONF_SCAN_INTERVAL,
     DEFAULT_SCAN_INTERVAL,
@@ -128,6 +129,14 @@ class NetworkScannerCoordinator(DataUpdateCoordinator[ScanResult]):
         # Devices last seen before this aren't reported as back: whether they
         # were away while Home Assistant was off isn't known.
         self._started = dt_util.utcnow()
+        # Set if the entry follows Bluetooth devices.
+        self.bluetooth: BluetoothTracking | None = None
+
+    def has_seen(self, mac: str) -> bool:
+        """Return whether a device was on the network, or heard over Bluetooth."""
+        return mac in self.memory or (
+            self.bluetooth is not None and mac in self.bluetooth
+        )
 
     async def _async_update_data(self) -> ScanResult:
         """Run a scan in the executor and match the results to known devices."""
