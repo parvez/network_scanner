@@ -28,7 +28,8 @@ MAX_BACK_ALERT_AFTER: Final = 2592000  # 30 days
 CONF_TRACKERS: Final = "trackers"
 DEFAULT_TRACKERS: Final = True
 
-# Following Bluetooth devices over time. Off unless it's turned on. The lists
+# Following Bluetooth devices over time. Until it's set, tracks_bluetooth in
+# bluetooth_tracking.py decides. The lists
 # are like the ones for the network, but separate.
 CONF_BLUETOOTH_TRACKING: Final = "bluetooth_tracking"
 CONF_BLUETOOTH_DEVICES: Final = "bluetooth_devices"

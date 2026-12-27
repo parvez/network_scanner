@@ -19,12 +19,15 @@ from homeassistant.helpers.typing import ConfigType
 
 from .alerts import async_listen_for_new_devices
 from .bluetooth import async_setup_bluetooth
-from .bluetooth_tracking import BluetoothTracking, async_remove_tracking
+from .bluetooth_tracking import (
+    BluetoothTracking,
+    async_remove_tracking,
+    tracks_bluetooth,
+)
 from .cards import async_setup_cards
 from .const import (
     CONF_BLUETOOTH_DEVICES,
     CONF_BLUETOOTH_IGNORED,
-    CONF_BLUETOOTH_TRACKING,
     CONF_DEVICES,
     CONF_EXTRA_ARGUMENTS,
     CONF_IGNORED_DEVICES,
@@ -127,7 +130,7 @@ async def async_setup_entry(
     # Know Home Assistant's own machine before the first scan finishes, so it
     # isn't offered to name in the meantime.
     await coordinator.async_update_own_addresses()
-    if entry.options.get(CONF_BLUETOOTH_TRACKING):
+    if tracks_bluetooth(hass, entry):
         tracking = BluetoothTracking(
             hass,
             entry.entry_id,

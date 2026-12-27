@@ -100,7 +100,7 @@
           "bluetooth_kinds": "Count sensors"
         },
         "data_description": {
-          "bluetooth_tracking": "Adds a history to the Bluetooth card, a Bluetooth activity list, and sensors. Turning it off removes the sensors and the Bluetooth presence trackers.",
+          "bluetooth_tracking": "Remembers which devices were nearby, for the Bluetooth cards and sensors. Every user of your Home Assistant can see them. Turning it off removes the sensors and the Bluetooth presence trackers.",
           "bluetooth_devices": "One device per line as `MAC;name;type`. Naming a device on the Bluetooth card adds it here. Each gets a presence tracker, unless those are turned off in Settings.",
           "bluetooth_ignored": "Devices to hide from the Bluetooth lists and activity. One MAC address per line, optionally followed by `;` and a note.",
           "bluetooth_kinds": "Each kind you pick gets a sensor with how many are nearby, for automations. Kinds show up here after tracking has heard them."

@@ -58,7 +58,7 @@ It needs:
 
 - **Bluetooth in Home Assistant**, from an adapter or a Bluetooth proxy. Without it, the card isn't offered under **Add card**.
 - **[macwho](configuration.md#vendor-names-from-macwho) 0.6.0 or later**, to say what a device is and who makes it. Without it, the card shows only addresses, signals and the names that devices send themselves.
-- **An administrator.** Home Assistant doesn't give other users this data.
+- **An administrator**, for signals and details. Other users see only what [Bluetooth tracking](bluetooth.md) knows.
 
 Good to know:
 
@@ -67,7 +67,7 @@ Good to know:
 - "(likely)" means that only one source describes this kind of message.
 - A company is the owner of a number in the message or address. It isn't always the maker: every Find My accessory uses Apple's number, for example.
 - Phones, AirTags and many others change their address regularly. A new address looks like a new device.
-- By itself the card shows only what is nearby now. Turn on [Bluetooth tracking](bluetooth.md) for active and inactive tabs, names and history.
+- The active and inactive tabs, names and history come from [Bluetooth tracking](bluetooth.md). If you turn that off, the card shows only what is nearby now.
 
 ## If a card doesn't appear
 

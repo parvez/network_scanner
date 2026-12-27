@@ -22,6 +22,7 @@ from homeassistant.util import dt as dt_util
 from custom_components.network_scanner.bluetooth_tracking import (
     MAX_KINDS,
     BluetoothTracking,
+    tracks_bluetooth,
 )
 from custom_components.network_scanner.const import (
     CONF_BLUETOOTH_DEVICES,
@@ -30,6 +31,7 @@ from custom_components.network_scanner.const import (
     CONF_BLUETOOTH_TRACKING,
     CONF_DEVICES,
     CONF_IGNORED_DEVICES,
+    CONF_IP_RANGE,
     CONF_TRACKERS,
     DOMAIN,
     MAX_ACTIVITY,
@@ -349,10 +351,58 @@ async def test_off(
     config_entry: MockConfigEntry,
     nearby: Any,
 ) -> None:
-    """Without the setting there is no tracking."""
+    """Without an adapter or proxy there is no tracking."""
     await setup_entry(hass, config_entry)
     assert config_entry.runtime_data.bluetooth is None
     assert hass.states.get(SENSOR) is None
+
+
+async def test_on_by_default(
+    hass: HomeAssistant,
+    fake_nmap: FakeNmap,
+    config_entry: MockConfigEntry,
+    nearby: Any,
+) -> None:
+    """With an adapter the first entry tracks, until it's turned off."""
+    MockConfigEntry(domain="bluetooth").add_to_hass(hass)
+    await setup_entry(hass, config_entry)
+    assert hass.states.get(SENSOR).state == "3"
+    second = MockConfigEntry(
+        domain=DOMAIN,
+        version=2,
+        data={CONF_IP_RANGE: "10.0.0.0/24"},
+        options=dict(config_entry.options),
+    )
+    await setup_entry(hass, second)
+    assert second.runtime_data.bluetooth is None
+
+    # The screen shows it as on, and turning it off doesn't start the second.
+    menu = await hass.config_entries.options.async_init(config_entry.entry_id)
+    form = await hass.config_entries.options.async_configure(
+        menu["flow_id"], {"next_step_id": "bluetooth"}
+    )
+    [field] = [k for k in form["data_schema"].schema if k == CONF_BLUETOOTH_TRACKING]
+    assert field.description["suggested_value"] is True
+    await hass.config_entries.options.async_configure(
+        form["flow_id"], {CONF_BLUETOOTH_TRACKING: False}
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert config_entry.runtime_data.bluetooth is None
+    assert hass.states.get(SENSOR) is None
+    assert not tracks_bluetooth(hass, second)
+
+
+async def test_on_for_another_entry(
+    hass: HomeAssistant, config_entry: MockConfigEntry
+) -> None:
+    """Turning it on for another entry replaces the default."""
+    MockConfigEntry(domain="bluetooth").add_to_hass(hass)
+    config_entry.add_to_hass(hass)
+    assert tracks_bluetooth(hass, config_entry)
+    second = MockConfigEntry(domain=DOMAIN, options={CONF_BLUETOOTH_TRACKING: True})
+    second.add_to_hass(hass)
+    assert tracks_bluetooth(hass, second)
+    assert not tracks_bluetooth(hass, config_entry)
 
 
 async def test_entities(

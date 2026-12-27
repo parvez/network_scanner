@@ -1,6 +1,6 @@
 # Bluetooth tracking
 
-The [Bluetooth card](cards.md#bluetooth) shows what is nearby now. With tracking on, Network Scanner also remembers what was there before.
+The [Bluetooth card](cards.md#bluetooth) shows what is nearby now. Tracking also remembers what was there before. It's on by itself if Home Assistant has Bluetooth.
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/parvez/network_scanner/main/docs/images/bluetooth-tracking-light.png">
@@ -9,13 +9,17 @@ The [Bluetooth card](cards.md#bluetooth) shows what is nearby now. With tracking
 
 It needs Bluetooth in Home Assistant, from an adapter or a Bluetooth proxy, and [macwho](configuration.md#vendor-names-from-macwho) 0.6.0 or later to know what the devices are.
 
-## Turning it on
+To see it, add the **Bluetooth** and **Bluetooth Activity** cards to a dashboard.
 
-1. Go to **Settings > Devices & services > Network Scanner > Configure > Bluetooth**.
-2. Turn on **Track Bluetooth devices** and submit.
-3. Add the **Bluetooth** and **Bluetooth Activity** cards to a dashboard, if you haven't yet.
+## Turning it off
 
-If you scan several networks, turn it on for one of them. All of them would hear the same devices.
+Tracking saves the devices around you in Home Assistant, neighbors' included, and every user of your Home Assistant can see them. If you don't want that, go to **Settings > Devices & services > Network Scanner > Configure > Bluetooth** and turn off **Track Bluetooth devices**. The Bluetooth card then only shows what is nearby now, to administrators.
+
+Turning it off removes its sensors and trackers. The names are kept.
+
+If you scan several networks, only the first one tracks Bluetooth, because all of them would hear the same devices. To use another one, turn it on there and off for the first.
+
+If you added Bluetooth to Home Assistant after Network Scanner, restart Home Assistant to start tracking.
 
 ## Followed or counted
 
@@ -71,5 +75,4 @@ actions:
 - Counts say how many there are, not whose they are. A neighbor's AirTag counts too.
 - Bluetooth reaches only part of a house, and some devices stop sending while they're connected or asleep. So "inactive" doesn't always mean that a device is gone.
 - When Home Assistant starts, devices it knew stay active for 10 minutes, to give it time to hear them.
-- The Bluetooth sensors' attributes, like those of the other sensors, can be seen by every user of your Home Assistant. Signals and the raw data are only for administrators.
-- Turning tracking off removes its sensors and trackers. The names are kept.
+- Signals and the raw data are only for administrators.

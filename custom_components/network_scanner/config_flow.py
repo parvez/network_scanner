@@ -36,7 +36,7 @@ from homeassistant.helpers.selector import (
 from homeassistant.util import dt as dt_util
 
 from .alerts import async_clear_alerts
-from .bluetooth_tracking import kind_name, kind_parts
+from .bluetooth_tracking import kind_name, kind_parts, tracks_bluetooth
 from .const import (
     CONF_BACK_ALERT_AFTER,
     CONF_BLUETOOTH_DEVICES,
@@ -392,8 +392,8 @@ class NetworkScannerOptionsFlow(OptionsFlowWithReload):
     ) -> ConfigFlowResult:
         """Choose what to change."""
         menu = ["settings", "name_device", "forget_devices"]
-        if "bluetooth" in self.hass.config.components or self.config_entry.options.get(
-            CONF_BLUETOOTH_TRACKING
+        if "bluetooth" in self.hass.config.components or tracks_bluetooth(
+            self.hass, self.config_entry
         ):
             menu.append("bluetooth")
         return self.async_show_menu(step_id="init", menu_options=menu)
@@ -515,7 +515,14 @@ class NetworkScannerOptionsFlow(OptionsFlowWithReload):
         return self.async_show_form(
             step_id="bluetooth",
             data_schema=self.add_suggested_values_to_schema(
-                vol.Schema(fields), user_input or options
+                vol.Schema(fields),
+                user_input
+                or {
+                    **options,
+                    CONF_BLUETOOTH_TRACKING: tracks_bluetooth(
+                        self.hass, self.config_entry
+                    ),
+                },
             ),
             errors=errors,
             description_placeholders=placeholders,
