@@ -84,11 +84,11 @@ Unknown devices on the Devices card have two buttons, for administrators:
 
 ## Languages
 
-The cards use the language in your Home Assistant profile: English or Russian so far, and English for any other. Alerts and Activity entries use Home Assistant's own language, under **Settings > System > General**.
+The cards use the language in your Home Assistant profile: English, German or Russian so far, and English for any other. Alerts and Activity entries use Home Assistant's own language, under **Settings > System > General**.
 
 To add a language, translate two places:
 
-- `custom_components/network_scanner/translations/en.json`, saved under the language's code, such as `de.json`.
+- `custom_components/network_scanner/translations/en.json`, saved under the language's code, such as `fr.json`.
 - The `TEXTS` block at the top of `custom_components/network_scanner/www/network-scanner-cards.js`. Names of services, in `SERVICE_NAMES` below it, and types and statuses of Bluetooth devices, in `MACWHO_TEXTS`, are optional.
 
 To design your own cards instead, see [Make your own cards](custom-cards.md).
