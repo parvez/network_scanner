@@ -1,18 +1,21 @@
 # Dashboard card options
 
-Network Scanner comes with three cards: **Tiles**, **Devices** and **Activity**. Everything here can be set in the card's own form; this page is for reference and for YAML.
+Network Scanner comes with four cards: **Tiles**, **Devices**, **Activity** and [**Bluetooth**](#bluetooth). Everything here can be set in the card's own form; this page is for reference and for YAML.
 
 The cards find Network Scanner's sensors by themselves, even if you've renamed them. If you scan several networks, they're shown together unless you pick one. Tapping **Active** or **Inactive** on the Tiles card switches every Devices card on the page.
 
 | Option | Cards | Description |
 |---|---|---|
-| `title` | Devices, Activity | A title above the card. |
-| `max_height` | Devices, Activity | Height in pixels after which the list scrolls. `0` for no limit. The default is 600 for Devices and 400 for Activity. |
+| `title` | Devices, Activity, Bluetooth | A title above the card. |
+| `max_height` | Devices, Activity, Bluetooth | Height in pixels after which the list scrolls. `0` for no limit. The default is 600, and 400 for Activity. |
 | `default_tab` | Devices | `active` (the default) or `inactive`. |
-| `show_tabs`, `show_search` | Devices | `false` to hide the tabs or the search box. |
+| `show_tabs` | Devices | `false` to hide the tabs. |
+| `show_search` | Devices, Bluetooth | `false` to hide the search box. |
 | `show_actions` | Devices | `false` to hide **Name it** and **Ignore** on unknown devices. Only administrators see them. |
 | `max_events` | Activity | How many events to show, up to 50. The default is 30. |
-| `network` | All | The device ID of one Network Scanner entry, if you scan several networks. Easiest to pick in the form. |
+| `group` | Bluetooth | `false` to give every device a row of its own. |
+| `min_signal` | Bluetooth | The weakest signal to show, such as `-85`. Devices farther away are left out. |
+| `network` | Tiles, Devices, Activity | The device ID of one Network Scanner entry, if you scan several networks. Easiest to pick in the form. |
 
 In YAML:
 
@@ -30,6 +33,33 @@ type: custom:network-scanner-activity-card
 title: Activity
 max_height: 300
 ```
+
+```yaml
+type: custom:network-scanner-bluetooth-card
+min_signal: -85
+```
+
+<a name="bluetooth"></a>
+
+## The Bluetooth card
+
+<img alt="The Bluetooth card with a group of three AirTags opened, showing which are near their owner" src="images/bluetooth.png" width="460">
+
+The card lists the Bluetooth devices around you with their type, company and signal. Some also say how they are doing, such as an AirTag that is near its owner. Home Assistant receives these messages all the time, so there is no scan to wait for.
+
+It needs:
+
+- **Bluetooth in Home Assistant**, from an adapter or a Bluetooth proxy. Without it, the card isn't offered under **Add card**.
+- **[macwho](configuration.md#vendor-names-from-macwho) 0.6.0 or later**, to say what a device is and who makes it. Without it, the card shows only addresses, signals and the names that devices send themselves.
+- **An administrator.** Home Assistant doesn't give other users this data.
+
+Good to know:
+
+- New devices get their type within about 10 seconds.
+- Devices of the same kind share a row. Tap **Show** to see each one, and what it sends.
+- "(likely)" means that only one source describes this kind of message.
+- A company is the owner of a number in the message or address. It isn't always the maker: every Find My accessory uses Apple's number, for example.
+- Phones, AirTags and many others change their address regularly. So you can't name or ignore devices here, and there are no alerts, sensors or presence for them.
 
 ## If a card doesn't appear
 

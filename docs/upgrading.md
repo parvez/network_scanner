@@ -2,6 +2,10 @@
 
 What changed in each version. You can update straight to the newest one.
 
+## Upgrading to 3.9
+
+Nothing needs changing. If Home Assistant has Bluetooth, there is a new [Bluetooth card](cards.md#bluetooth). It needs [macwho](configuration.md#vendor-names-from-macwho) 0.6.0 or later to say what the devices are. After updating, restart Home Assistant and refresh the page without the cache.
+
 ## Upgrading to 3.8
 
 Nothing needs changing. The Devices card has **Name it** and **Ignore** buttons on unknown devices, which only administrators see. Turn them off in the card's settings if you don't want them. After updating, refresh the page without the cache.

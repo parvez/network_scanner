@@ -97,7 +97,30 @@ const TEXTS = {
     "devices_card": "Network Scanner: Devices",
     "devices_card_about": "Your devices with their status and services, in active and inactive tabs.",
     "activity_card": "Network Scanner: Activity",
-    "activity_card_about": "A timeline of new, returning and departed devices."
+    "activity_card_about": "A timeline of new, returning and departed devices.",
+    "bluetooth_card": "Network Scanner: Bluetooth",
+    "bluetooth_card_about": "Bluetooth devices nearby, live, with what they are and who makes them.",
+    "bluetooth": "Bluetooth",
+    "bluetooth_admin": "Only administrators can see Bluetooth devices.",
+    "bluetooth_missing": "Bluetooth isn't set up in Home Assistant. Add it under Settings > Devices & services.",
+    "bluetooth_waiting": "Listening for Bluetooth devices…",
+    "bluetooth_no_match": "No device matches your search.",
+    "macwho_missing": "Install macwho to see what these devices are and who makes them.",
+    "macwho_old": "Update macwho to 0.6.0 or later to see what these devices are.",
+    "macwho_failed": "macwho isn't working, so some names are missing. Home Assistant's log says why.",
+    "macwho_how": "How to install it",
+    "likely": "{text} (likely)",
+    "signal": "{count} dBm",
+    "fact_address": "Address",
+    "fact_company": "Company ID {id}",
+    "fact_service": "Service {id}",
+    "fact_from_address": "Address registered to",
+    "fact_data": "Data {id}",
+    "fact_raw": "Raw packet",
+    "fact_adapter": "Seen by",
+    "label_group": "Group devices of the same kind",
+    "label_min_signal": "Weakest signal to show",
+    "help_min_signal": "For example -85 to leave out devices that are far away. Leave empty for all."
   },
   "ru": {
     "active": "Активные",
@@ -180,7 +203,30 @@ const TEXTS = {
     "devices_card": "Network Scanner: Устройства",
     "devices_card_about": "Ваши устройства, их состояние и службы на вкладках активных и неактивных.",
     "activity_card": "Network Scanner: Активность",
-    "activity_card_about": "Хронология новых, вернувшихся и отключившихся устройств."
+    "activity_card_about": "Хронология новых, вернувшихся и отключившихся устройств.",
+    "bluetooth_card": "Network Scanner: Bluetooth",
+    "bluetooth_card_about": "Устройства Bluetooth поблизости в реальном времени: что это и кто их производит.",
+    "bluetooth": "Bluetooth",
+    "bluetooth_admin": "Устройства Bluetooth видят только администраторы.",
+    "bluetooth_missing": "Bluetooth не настроен в Home Assistant. Добавьте его в разделе «Настройки > Устройства и службы».",
+    "bluetooth_waiting": "Поиск устройств Bluetooth…",
+    "bluetooth_no_match": "Нет устройств, соответствующих запросу.",
+    "macwho_missing": "Установите macwho, чтобы видеть, что это за устройства и кто их производит.",
+    "macwho_old": "Обновите macwho до версии 0.6.0 или новее, чтобы видеть, что это за устройства.",
+    "macwho_failed": "macwho не работает, поэтому некоторых названий нет. Причина указана в журнале Home Assistant.",
+    "macwho_how": "Как установить",
+    "likely": "{text} (вероятно)",
+    "signal": "{count} дБм",
+    "fact_address": "Адрес",
+    "fact_company": "Код компании {id}",
+    "fact_service": "Служба {id}",
+    "fact_from_address": "Адрес зарегистрирован на",
+    "fact_data": "Данные {id}",
+    "fact_raw": "Исходный пакет",
+    "fact_adapter": "Кем замечено",
+    "label_group": "Группировать одинаковые устройства",
+    "label_min_signal": "Самый слабый сигнал для показа",
+    "help_min_signal": "Например, -85, чтобы скрыть далёкие устройства. Оставьте пустым, чтобы показывать все."
   }
 };
 
@@ -1053,12 +1099,360 @@ class ActivityCard extends NetworkScannerCard {
   }
 }
 
+/* ---------- Bluetooth ---------- */
+
+const MACWHO_DOCS = "https://github.com/parvez/network_scanner/blob/main/docs/configuration.md#vendor-names-from-macwho";
+const ASK_EVERY = 10000; // how often to ask macwho about what is new
+const DRAW_EVERY = 2000;
+// Some devices take turns sending different messages, and Home Assistant passes
+// on the newest. Keep the last one that macwho knew for this many seconds.
+const REMEMBER = 120;
+
+const BLUETOOTH_ICONS = [
+  [/airtag|tile|smarttag|chipolo|pebblebee|find my|find hub|tracker/i, "map-marker"],
+  [/airpods|beats|buds|audio/i, "headphones"],
+  [/beacon/i, "access-point"],
+  [/fitness|treadmill|trainer|climber|rowing|exercise/i, "dumbbell"],
+  [/fridge|appliance/i, "fridge"],
+  [/garage/i, "garage"],
+  [/windows|surface|xbox/i, "microsoft-windows-classic"],
+  [/homekit|matter/i, "home"],
+  [/apple device/i, "devices"],
+];
+
+const BASE_UUID = "-0000-1000-8000-00805f9b34fb";
+const hex = (number, digits) => number.toString(16).toUpperCase().padStart(digits, "0");
+/** The 4 digits of a standard service, or undefined for a private one. */
+const shortId = (uuid) =>
+  uuid.startsWith("0000") && uuid.endsWith(BASE_UUID) ? uuid.slice(4, 8).toUpperCase() : undefined;
+
+/** What a device sends as one packet, for macwho: length, type and data over and over. */
+function toPacket(ad) {
+  const swap = (id) => id.slice(2) + id.slice(0, 2);
+  const part = (type, body) => {
+    const cut = body.toUpperCase().slice(0, 254 * 2);
+    return hex(cut.length / 2 + 1, 2) + type + cut;
+  };
+  const companies = Object.entries(ad.manufacturer_data || {})
+    .map(([id, data]) => part("FF", swap(hex(Number(id), 4)) + data));
+  const services = Object.entries(ad.service_data || {})
+    .filter(([uuid]) => shortId(uuid))
+    .map(([uuid, data]) => part("16", swap(shortId(uuid)) + data));
+  const listed = (ad.service_uuids || []).map(shortId).filter(Boolean).map((id) => part("03", swap(id)));
+  const all = [...companies, ...services, ...listed].join("");
+  return all ? `packet:${all}` : undefined;
+}
+
+const unique = (list) => [...new Set(list.filter(Boolean))];
+
+class BluetoothCard extends DevicesCard {
+  static usesTab = false;
+  static css = `${DevicesCard.css}
+    .count { font-size: 13px; color: var(--secondary-text-color); white-space: nowrap; }
+    .status { min-width: 0; text-align: right; }
+    .note-bar { padding: 8px 16px; font-size: 13px; color: var(--secondary-text-color); border-bottom: 1px solid var(--divider-color); }
+    .note-bar a { color: var(--primary-color); }
+    .member { border-top: 1px solid var(--divider-color); padding: 7px 0; }
+    .member > .row { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; }
+    .member .row > :last-child { white-space: nowrap; }
+    .member details { margin-left: 0; }
+    .members { margin-top: 7px; }
+    dl { max-height: none; }
+  `;
+
+  layout() {
+    this._open = this._open || new Set();
+    this._rows = new Map();
+    this._ads = this._ads || new Map();
+    this._answers = this._answers || new Map();
+    this._known = this._known || new Map();
+    const search = this._config.show_search !== false
+      ? `<input type="search" placeholder="${esc(t("search"))}" aria-label="${esc(t("search_devices"))}">` : "";
+    return (
+      this.title() +
+      `<div class="bar"><span class="count"></span>${search}</div><div class="note-bar" hidden></div>` +
+      `<div class="list" ${this.listStyle(600)}><div class="devices"></div><div class="empty" hidden></div></div>`
+    );
+  }
+
+  setConfig(config) {
+    super.setConfig(config);
+    const { min_signal: weakest } = config;
+    if (weakest !== undefined && weakest !== null && !Number.isFinite(Number(weakest))) {
+      throw new Error(t("not_a_number", { option: "min_signal" }));
+    }
+  }
+
+  connectedCallback() {
+    super.connectedCallback();
+    this._draw = setInterval(() => { if (this._changed) this.render(); }, DRAW_EVERY);
+    this._ask = setInterval(() => this.ask(), ASK_EVERY);
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    clearInterval(this._draw);
+    clearInterval(this._ask);
+    clearTimeout(this._soon);
+    this._soon = undefined;
+    this.stop();
+  }
+
+  /** Why the card can't listen, or undefined. */
+  blocked(hass) {
+    if (!hass.config?.components?.includes("bluetooth")) return t("bluetooth_missing");
+    return hass.user?.is_admin ? undefined : t("bluetooth_admin");
+  }
+
+  listen(hass) {
+    if (this._stop || !this.isConnected) return;
+    const { connection } = hass;
+    const fresh = () => this._ads.clear();
+    connection.addEventListener("ready", fresh);
+    const subscribed = connection.subscribeMessage((event) => this.hear(event), { type: "bluetooth/subscribe_advertisements" });
+    const stop = () => {
+      connection.removeEventListener("ready", fresh);
+      subscribed.then((cancel) => cancel()).catch(() => {});
+    };
+    this._stop = stop;
+    this._error = undefined;
+    subscribed.catch((err) => {
+      if (this._stop !== stop) return;
+      connection.removeEventListener("ready", fresh);
+      this._error = err?.message || t("failed");
+      this.render();
+    });
+  }
+
+  stop() {
+    this._stop?.();
+    this._stop = undefined;
+    this._ads?.clear();
+    this._known?.clear();
+  }
+
+  hear(event) {
+    for (const { address } of event.remove || []) {
+      this._ads.delete(address);
+      this._known.delete(address);
+    }
+    for (const ad of event.add || []) {
+      const before = this._ads.get(ad.address);
+      // The signal jumps around, so sort by its average.
+      const signal = before ? before.signal * 0.8 + ad.rssi * 0.2 : ad.rssi;
+      this._ads.set(ad.address, { ...ad, signal, packet: toPacket(ad) });
+    }
+    this._changed = true;
+    // Don't wait for the first names.
+    if (!this._soon && this._ads.size) this._soon = setTimeout(() => this.ask(), 500);
+  }
+
+  /** Ask macwho about everything it hasn't been asked yet. */
+  async ask() {
+    if (this._asking || !this._stop) return;
+    const inputs = unique([...this._ads.values()].flatMap((ad) => [ad.address, ad.packet]));
+    for (const old of this._answers.keys()) if (!inputs.includes(old)) this._answers.delete(old);
+    const fresh = inputs.filter((input) => !this._answers.has(input)).slice(0, 500);
+    if (!fresh.length) return;
+    this._asking = true;
+    try {
+      const { macwho, answers } = await this._hass.callWS({ type: "network_scanner/bluetooth/names", inputs: fresh });
+      this._macwho = macwho;
+      for (const [input, answer] of Object.entries(answers)) this._answers.set(input, answer);
+    } catch {
+      this._macwho = "failed";
+    }
+    this._asking = false;
+    this.render();
+  }
+
+  /** Everything known about one device. */
+  describe(ad) {
+    const known = this._known.get(ad.address) || new Map();
+    this._known.set(ad.address, known);
+    const byId = new Map();
+    for (const message of this._answers.get(ad.packet)?.messages || []) {
+      byId.set(message.id, [...(byId.get(message.id) || []), message]);
+    }
+    const now = Date.now() / 1000;
+    const said = (list) => list.some((m) => m.type || m.message || m.status);
+    for (const [id, list] of byId) {
+      if (said(list)) known.set(id, { list, at: now });
+      else if (known.has(id) && now - known.get(id).at < REMEMBER) byId.set(id, known.get(id).list);
+    }
+    // Between two answers from macwho, go by the last one.
+    if (ad.packet && !this._answers.has(ad.packet)) {
+      for (const [id, { list, at }] of known) if (now - at < REMEMBER) byId.set(id, list);
+    }
+    const messages = [...byId.values()].flat();
+    const vendor = this._answers.get(ad.address)?.vendor;
+    // Standard services are named by what they do, not by who made the device.
+    const owned = messages.filter((m) => m.registry === "Bluetooth" || m.registry === "Bluetooth member");
+    const companies = unique([...owned.map((m) => m.name), vendor]);
+    // An address can match a company by chance, so it only counts for groups if
+    // the messages name nobody.
+    const kin = unique(owned.length ? owned.map((m) => m.name) : [vendor]);
+    const typed = messages.filter((m) => m.type);
+    const types = unique(typed.map((m) => m.type));
+    const type = types.length && typed.every((m) => m.confidence === "reported")
+      ? t("likely", { text: types.join(", ") }) : types.join(", ");
+    return {
+      ad, messages, vendor, companies, kin, type,
+      name: ad.name && ad.name.replaceAll("-", ":").toUpperCase() !== ad.address ? ad.name : "",
+      services: unique(messages.filter((m) => !owned.includes(m)).map((m) => m.name)),
+      statuses: unique(messages.map((m) => m.status)),
+      kinds: unique(messages.map((m) => m.message)),
+    };
+  }
+
+  update(hass) {
+    this._changed = false;
+    const blocked = this.blocked(hass);
+    if (blocked) this.stop();
+    else this.listen(hass);
+
+    const weakest = this._config.min_signal;
+    const search = (this.$(".bar input")?.value || "").trim().toLowerCase();
+    const devices = [...this._ads.values()]
+      .filter((ad) => weakest === undefined || weakest === null || ad.signal >= Number(weakest))
+      .map((ad) => this.describe(ad))
+      .filter((device) => !search || this.searchText(device).includes(search));
+
+    // Devices of the same kind share a row, unless they have a name of their own.
+    const groups = new Map();
+    for (const device of devices) {
+      const { ad, name, type, kin, services } = device;
+      // Without macwho nothing says what is of the same kind.
+      const alone = name || this._config.group === false || ["missing", "old"].includes(this._macwho);
+      const key = alone ? ad.address : `${type}|${kin.join("|")}|${type ? "" : services.join("|")}`;
+      groups.set(key, [...(groups.get(key) || []), device]);
+    }
+    const strongest = (group) => Math.max(...group.map(({ ad }) => ad.signal));
+    const rows = [...groups].map(([key, group]) => ({
+      mac: group.length > 1 ? key : group[0].ad.address,
+      group: group.sort((a, b) => a.ad.address.localeCompare(b.ad.address)),
+      // In steps, so that rows don't keep changing places.
+      order: Math.round(strongest(group) / 6),
+    }));
+    rows.sort((a, b) => b.order - a.order || a.mac.localeCompare(b.mac));
+    this.showRows(rows);
+    this.showLive();
+
+    this.$(".count").textContent = blocked ? "" : t("devices", { count: devices.length });
+    const empty = this.$(".empty");
+    empty.hidden = devices.length > 0;
+    empty.textContent = blocked || this._error || t(search ? "bluetooth_no_match" : "bluetooth_waiting");
+    const note = this.$(".note-bar");
+    const help = !blocked && { missing: "macwho_missing", old: "macwho_old", failed: "macwho_failed" }[this._macwho];
+    note.hidden = !help;
+    const text = help
+      ? `${esc(t(help))}${this._macwho === "failed" ? "" : ` <a target="_blank" rel="noopener noreferrer" href="${MACWHO_DOCS}">${esc(t("macwho_how"))} ↗</a>`}` : "";
+    if (note.innerHTML !== text && this._note !== text) note.innerHTML = this._note = text;
+  }
+
+  /** The signal changes all the time, so it's written without redrawing the row. */
+  showLive() {
+    for (const element of this.shadowRoot.querySelectorAll("[data-live]")) {
+      const ads = element.dataset.live.split(" ").map((address) => this._ads.get(address)).filter(Boolean);
+      const best = Math.round(Math.max(...ads.map((ad) => ad.signal)));
+      const last = Math.max(...ads.map((ad) => ad.time));
+      const [signal, seen] = element.children;
+      if (signal.textContent !== t("signal", { count: best })) signal.textContent = t("signal", { count: best });
+      const text = ago(last * 1000);
+      if (seen.textContent !== text) seen.textContent = text;
+    }
+  }
+
+  searchText({ ad, name, type, companies, statuses, kinds, messages }) {
+    return [name, ad.address, type, ...companies, ...statuses, ...kinds, ...messages.flatMap((m) => [m.id, m.name])]
+      .join(" ").toLowerCase();
+  }
+
+  live(group) {
+    return `data-live="${esc(group.map(({ ad }) => ad.address).join(" "))}"`;
+  }
+
+  facts({ ad, messages, vendor }) {
+    const rows = [];
+    for (const { id, name } of new Map(messages.map((m) => [m.id, m])).values()) {
+      const said = unique(messages.filter((m) => m.id === id).map((m) => {
+        const text = unique([m.type, m.message, m.status]).join(", ");
+        return text && m.confidence === "reported" ? t("likely", { text }) : text;
+      }));
+      const service = id.startsWith("service:");
+      rows.push([t(service ? "fact_service" : "fact_company", { id: id.replace("service:", "") }), [name, ...said].filter(Boolean).join(" · ")]);
+    }
+    if (vendor) rows.push([t("fact_from_address"), vendor]);
+    rows.push([t("fact_address"), ad.address]);
+    for (const [id, data] of Object.entries(ad.manufacturer_data || {})) rows.push([t("fact_data", { id: `0x${hex(Number(id), 4)}` }), data]);
+    for (const [uuid, data] of Object.entries(ad.service_data || {})) rows.push([t("fact_data", { id: shortId(uuid) || uuid }), data]);
+    if (ad.raw) rows.push([t("fact_raw"), ad.raw]);
+    rows.push([t("fact_adapter"), ad.source]);
+    return `<dl class="mono">${rows.map(([name, value]) => `<dt>${esc(name)}</dt><dd>${esc(value || "–")}</dd>`).join("")}</dl>`;
+  }
+
+  arrow() {
+    return `<span class="arrow" data-show="${esc(t("show"))}" data-hide="${esc(t("hide"))}"></span>`;
+  }
+
+  member(device) {
+    const { ad, statuses } = device;
+    return (
+      `<div class="member"><div class="row"><span><span class="mono">${esc(ad.address)}</span>` +
+      `<div class="sub">${esc(statuses.join(", "))}</div></span>` +
+      `<span class="sub" ${this.live([device])}><span></span> · <span></span></span></div>` +
+      this.details(ad.address, this.arrow(), this.facts(device)) +
+      "</div>"
+    );
+  }
+
+  /** One row: a device, or several of the same kind. */
+  device({ mac, group }) {
+    const [first] = group;
+    const single = group.length === 1;
+    const companies = single ? first.companies : first.kin;
+    const title = first.name || first.type || companies[0] || t("unknown_device");
+    const count = (status) => group.filter((device) => device.statuses.includes(status)).length;
+    const statuses = unique(group.flatMap((device) => device.statuses))
+      .map((status) => (count(status) === group.length ? status : `${status} (${count(status)})`));
+    const lines = [first.name ? first.type : "", first.type ? "" : first.services.join(", "), companies.filter((c) => c !== title).join(", "), statuses.join(", ")];
+    const symbol = pick(BLUETOOTH_ICONS, first.type) || pick(WORD_ICONS, first.type) || pick(WORD_ICONS, first.name) || "bluetooth";
+    return (
+      `<div class="device" data-mac="${esc(mac)}" style="--c:${deviceColor({ vendor: companies[0], name: title })}"><div class="top">` +
+      `<div class="pic">${icon(symbol)}</div>` +
+      `<div class="info"><span class="name">${esc(title)}</span>` +
+      (single ? "" : `<span class="pill">${group.length}</span>`) +
+      lines.filter(Boolean).map((line) => `<div class="sub">${esc(line)}</div>`).join("") +
+      (single ? `<div class="sub mono">${esc(first.ad.address)}</div>` : "") +
+      `</div><div class="status" ${this.live(group)}><span></span><div class="sub"></div></div></div>` +
+      this.details(
+        `row ${mac}`,
+        this.arrow(),
+        single ? this.facts(first) : `<div class="members">${group.map((device) => this.member(device)).join("")}</div>`
+      ) +
+      "</div>"
+    );
+  }
+
+  static getStubConfig() { useLanguage(); return { title: t("bluetooth") }; }
+  static getConfigForm() {
+    useLanguage();
+    return form([
+      TITLE,
+      MAX_HEIGHT,
+      { name: "min_signal", selector: { number: { min: -110, max: -30, mode: "box", unit_of_measurement: "dBm" } } },
+      { name: "group", default: true, selector: { boolean: {} } },
+      { name: "show_search", default: true, selector: { boolean: {} } },
+    ]);
+  }
+}
+
 /* ---------- Settings form ---------- */
 
 const TITLE = { name: "title", selector: { text: {} } };
 const MAX_HEIGHT = { name: "max_height", selector: { number: { min: 0, max: 5000, step: 10, mode: "box", unit_of_measurement: "px" } } };
 const NETWORK = { name: "network", selector: { device: { filter: { integration: "network_scanner" } } } };
-const HELP = ["max_height", "show_tabs", "show_actions", "max_events", "network"];
+const HELP = ["max_height", "min_signal", "show_tabs", "show_actions", "max_events", "network"];
 
 const form = (schema) => ({
   schema,
@@ -1072,6 +1466,7 @@ const CARDS = [
   ["network-scanner-summary-card", SummaryCard, "summary_card"],
   ["network-scanner-devices-card", DevicesCard, "devices_card"],
   ["network-scanner-activity-card", ActivityCard, "activity_card"],
+  ["network-scanner-bluetooth-card", BluetoothCard, "bluetooth_card"],
 ];
 
 // Which cards to suggest when someone picks one of the integration's entities.
@@ -1079,6 +1474,17 @@ const SUGGEST = {
   "network-scanner-summary-card": KINDS,
   "network-scanner-devices-card": ["devices", "inactive_devices"],
   "network-scanner-activity-card": ["last_activity"],
+  "network-scanner-bluetooth-card": [],
+};
+
+/** Is Bluetooth set up? If Home Assistant doesn't say, offer the card: it explains itself. */
+const hasBluetooth = async () => {
+  try {
+    const { conn } = await window.hassConnection;
+    return (await conn.sendMessagePromise({ type: "get_config" })).components.includes("bluetooth");
+  } catch {
+    return true;
+  }
 };
 
 window.customCards = window.customCards || [];
@@ -1086,7 +1492,7 @@ for (const [type, card, key] of CARDS) {
   // After an update an open page can load a second version; the first one stays.
   if (customElements.get(type)) continue;
   customElements.define(type, card);
-  window.customCards.push({
+  const entry = {
     type,
     // Read when the card picker opens: the language isn't known yet when this loads.
     get name() { useLanguage(); return t(key); },
@@ -1098,5 +1504,7 @@ for (const [type, card, key] of CARDS) {
         ? { config: { type: `custom:${type}`, ...card.getStubConfig() } }
         : null;
     },
-  });
+  };
+  if (card !== BluetoothCard) window.customCards.push(entry);
+  else hasBluetooth().then((yes) => { if (yes) window.customCards.push(entry); });
 }
