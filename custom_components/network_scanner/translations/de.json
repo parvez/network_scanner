@@ -1,0 +1,234 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Netzwerk zum Scannen hinzufügen",
+        "description": "Network Scanner findet die Geräte in einem Netzwerk mit einem Ping-Scan von nmap. Geräteliste, Scan-Intervall und nmap-Optionen kannst du später unter **Konfigurieren** ändern.",
+        "data": {
+          "ip_range": "IP-Bereich",
+          "devices": "Bekannte Geräte"
+        },
+        "data_description": {
+          "ip_range": "Ein oder mehrere IPv4-Bereiche, durch Leerzeichen getrennt, zum Beispiel `192.168.1.0/24` oder `192.168.1.1-254 10.0.0.0/24`. Höchstens 65.536 Adressen.",
+          "devices": "Optional. Ein Gerät pro Zeile im Format `MAC;Name;Typ`, zum Beispiel `bc:14:14:f1:81:1b;Brother-Drucker;Printer`. Zeilen, die mit `#` beginnen, werden ignoriert."
+        }
+      },
+      "reconfigure": {
+        "title": "IP-Bereich ändern",
+        "data": {
+          "ip_range": "IP-Bereich"
+        },
+        "data_description": {
+          "ip_range": "Ein oder mehrere IPv4-Bereiche, durch Leerzeichen getrennt, zum Beispiel `192.168.1.0/24` oder `192.168.1.1-254 10.0.0.0/24`. Höchstens 65.536 Adressen."
+        }
+      },
+      "confirm_overlap": {
+        "title": "Wird bereits von einem anderen Eintrag gescannt",
+        "description": "**{ip_range}** enthält Adressen, die bereits von {entries} gescannt werden. Geräte in beiden Bereichen würden doppelt gescannt und in beiden gezählt.\n\nDu aktualisierst von 1.x? Deine bisherige Einrichtung wurde automatisch übernommen, du musst dein Netzwerk also nicht noch einmal hinzufügen.\n\nWenn du stattdessen einen vorhandenen Bereich ändern möchtest, schließe dieses Fenster und verwende bei dem betreffenden Eintrag **Neu konfigurieren**. Um trotzdem fortzufahren, bestätige dieses Formular."
+      }
+    },
+    "error": {
+      "invalid_ip_range": "Gib IPv4-Bereiche wie 192.168.1.0/24 oder 192.168.1.1-254 ein, durch Leerzeichen getrennt.",
+      "ip_range_too_large": "Dieser Bereich hat mehr als 65.536 Adressen. Verwende einen kleineren Bereich, zum Beispiel ein /24-Netz.",
+      "invalid_devices": "Diese Zeilen haben nicht das Format `MAC;Name;Typ` oder enthalten eine ungültige MAC-Adresse: {lines}"
+    },
+    "abort": {
+      "already_configured": "Dieser IP-Bereich wird bereits gescannt.",
+      "nmap_not_found": "nmap ist auf diesem Home-Assistant-System nicht installiert oder kann nicht ausgeführt werden. Installiere nmap und versuche es erneut.",
+      "reconfigure_successful": "Der IP-Bereich wurde aktualisiert."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Optionen für Network Scanner",
+        "menu_options": {
+          "settings": "Einstellungen",
+          "name_device": "Neues Gerät benennen",
+          "forget_devices": "Geräte vergessen",
+          "bluetooth": "Bluetooth"
+        }
+      },
+      "settings": {
+        "title": "Einstellungen",
+        "data": {
+          "devices": "Bekannte Geräte",
+          "ignored_devices": "Ignorierte Geräte",
+          "scan_interval": "Scan-Intervall",
+          "inactive_after": "Als inaktiv markieren nach",
+          "extra_arguments": "Zusätzliche nmap-Argumente",
+          "notify_devices": "Meldungen über neue Geräte senden an",
+          "back_alert_after": "Bei Rückkehr melden nach",
+          "trackers": "Anwesenheits-Tracker erstellen"
+        },
+        "data_description": {
+          "devices": "Ein Gerät pro Zeile im Format `MAC;Name;Typ`, zum Beispiel `bc:14:14:f1:81:1b;Brother-Drucker;Printer`. Zeilen, die mit `#` beginnen, werden ignoriert.",
+          "ignored_devices": "Geräte, die in Listen, Meldungen, Ereignissen und Aktivitäten ausgeblendet werden, zum Beispiel Handys von Gästen. Eine MAC-Adresse pro Zeile, optional gefolgt von `;` und einer Notiz. Bekannte Geräte werden immer angezeigt.",
+          "scan_interval": "Sekunden zwischen dem Ende eines Scans und dem Beginn des nächsten (60 bis 86.400).",
+          "inactive_after": "So viele Sekunden darf ein Gerät unentdeckt bleiben, bevor es als inaktiv gilt. So wechseln Handys, die einen Scan auslassen, nicht ständig den Status (300 bis 86.400). Wähle einen größeren Wert als beim Scan-Intervall.",
+          "extra_arguments": "Optional, wird nach `-sn` angefügt. Zum Beispiel `-T4 --host-timeout 5s` für schnellere Scans. Optionen, die Dateien lesen oder schreiben oder Skripte ausführen, sind nicht erlaubt.",
+          "notify_devices": "Handys mit der Home-Assistant-App. Jedes erhält eine Meldung mit den Schaltflächen „Benennen“ und „Ignorieren“, wenn sich ein unbekanntes Gerät zum ersten Mal verbindet. Leer lassen, um keine Meldungen zu erhalten.",
+          "back_alert_after": "Diese Handys auch benachrichtigen, wenn ein Gerät zurückkehrt, das mindestens so viele Sekunden abwesend war, zum Beispiel 86.400 für einen Tag. 0 schaltet diese Meldungen aus.",
+          "trackers": "Ein Geräte-Tracker für jedes bekannte Gerät, für Personen und Automationen. Schalte dies aus, wenn eine andere Integration, etwa die deines Routers, deine Geräte bereits verfolgt. Beim Ausschalten werden die Tracker von Network Scanner entfernt, auch bei Personen, denen sie zugeordnet sind."
+        }
+      },
+      "name_device": {
+        "title": "Neues Gerät benennen",
+        "description": "Unbekannte Geräte, die Network Scanner gesehen hat, die neuesten zuerst. Das benannte Gerät wird zu den bekannten Geräten hinzugefügt.",
+        "data": {
+          "device": "Gerät",
+          "name": "Name"
+        },
+        "data_description": {
+          "name": "Darf kein ; und keine Zeilenumbrüche enthalten."
+        }
+      },
+      "forget_devices": {
+        "title": "Geräte vergessen",
+        "description": "Wähle die unbekannten Geräte aus, die samt ihren Aktivitäten aus dem Speicher von Network Scanner gelöscht werden sollen. Das kann nicht rückgängig gemacht werden. Ein Gerät, das noch in deinem Netzwerk ist, erscheint nach dem nächsten Scan wieder als neu. Um es dauerhaft auszublenden, füge es in den Einstellungen unter „Ignorierte Geräte“ hinzu.",
+        "data": {
+          "devices": "Zu vergessende Geräte"
+        }
+      },
+      "bluetooth": {
+        "title": "Bluetooth",
+        "description": "Verfolge die Bluetooth-Geräte in der Nähe über längere Zeit. Geräte mit fester Adresse werden einzeln verfolgt, wie die in deinem Netzwerk. Handys, AirTags und andere wechseln ihre Adresse regelmäßig und werden deshalb nur je Art gezählt.",
+        "data": {
+          "bluetooth_tracking": "Bluetooth-Geräte verfolgen",
+          "bluetooth_devices": "Bekannte Bluetooth-Geräte",
+          "bluetooth_ignored": "Ignorierte Bluetooth-Geräte",
+          "bluetooth_kinds": "Zählsensoren"
+        },
+        "data_description": {
+          "bluetooth_tracking": "Merkt sich für die Bluetooth-Karten und -Sensoren, welche Geräte in der Nähe waren. Alle Benutzer deines Home Assistant können sie sehen. Beim Ausschalten werden die Sensoren und die Bluetooth-Anwesenheits-Tracker entfernt.",
+          "bluetooth_devices": "Ein Gerät pro Zeile im Format `MAC;Name;Typ`. Wenn du ein Gerät auf der Bluetooth-Karte benennst, wird es hier hinzugefügt. Jedes erhält einen Anwesenheits-Tracker, sofern diese nicht in den Einstellungen ausgeschaltet sind.",
+          "bluetooth_ignored": "Geräte, die in den Bluetooth-Listen und -Aktivitäten ausgeblendet werden. Eine MAC-Adresse pro Zeile, optional gefolgt von `;` und einer Notiz.",
+          "bluetooth_kinds": "Jede ausgewählte Art erhält einen Sensor mit der Anzahl der Geräte in der Nähe, für Automationen. Arten erscheinen hier, sobald sie bei der Verfolgung empfangen wurden."
+        }
+      }
+    },
+    "error": {
+      "invalid_devices": "Diese Zeilen haben nicht das Format `MAC;Name;Typ` oder enthalten eine ungültige MAC-Adresse: {lines}",
+      "invalid_arguments": "Diese Argumente enthalten nicht geschlossene Anführungszeichen oder eine Option, die Dateien liest oder schreibt oder Skripte ausführt.",
+      "invalid_name": "Gib einen Namen ohne ; und ohne Zeilenumbrüche ein.",
+      "invalid_ignored": "Diese Zeilen enthalten keine gültige MAC-Adresse: {ignored_lines}",
+      "no_devices_picked": "Wähle mindestens ein Gerät aus."
+    },
+    "abort": {
+      "no_unknown_devices": "Es gibt keine unbekannten Geräte zum Benennen. Geräte erscheinen hier, sobald ein Scan sie gefunden hat.",
+      "no_devices_to_forget": "Es gibt keine unbekannten Geräte zum Vergessen."
+    }
+  },
+  "entity": {
+    "button": {
+      "scan_now": {
+        "name": "Jetzt scannen"
+      }
+    },
+    "sensor": {
+      "devices": {
+        "name": "Geräte"
+      },
+      "inactive_devices": {
+        "name": "Inaktive Geräte"
+      },
+      "last_scan": {
+        "name": "Letzter Scan"
+      },
+      "last_activity": {
+        "name": "Letzte Aktivität"
+      },
+      "bluetooth_devices": {
+        "name": "Bluetooth-Geräte"
+      },
+      "bluetooth_activity": {
+        "name": "Bluetooth-Aktivität"
+      },
+      "bluetooth_kind": {
+        "name": "{kind} in der Nähe"
+      }
+    }
+  },
+  "issues": {
+    "missing_mac_addresses": {
+      "title": "Network Scanner kann keine MAC-Adressen sehen",
+      "description": "Der letzte Scan von {title} hat {count} Geräte gefunden, konnte aber von keinem die MAC-Adresse lesen. Deshalb wird keines davon gezählt.\n\nnmap meldet MAC-Adressen nur, wenn es mit Root-Rechten läuft und der Bereich im selben lokalen Netzwerk wie Home Assistant liegt. Home Assistant OS erfüllt beides. Bei anderen Installationsarten führe Home Assistant mit den Rechten aus, die nmap benötigt, oder scanne einen Bereich im lokalen Netzwerk."
+    }
+  },
+  "exceptions": {
+    "nmap_not_found": {
+      "message": "nmap ist auf diesem Home-Assistant-System nicht installiert oder kann nicht ausgeführt werden."
+    },
+    "invalid_arguments": {
+      "message": "Das zusätzliche nmap-Argument {argument} ist nicht erlaubt. Ändere es unter „Konfigurieren“."
+    },
+    "scan_failed": {
+      "message": "Der Netzwerk-Scan ist fehlgeschlagen: {error}"
+    },
+    "invalid_mac": {
+      "message": "Das ist keine gültige MAC-Adresse."
+    },
+    "invalid_name": {
+      "message": "Gib einen Namen ohne ; und ohne Zeilenumbrüche ein."
+    },
+    "entry_not_found": {
+      "message": "Es gibt keinen geladenen Network-Scanner-Eintrag mit dieser ID."
+    },
+    "entry_required": {
+      "message": "Kein Network-Scanner-Eintrag hat dieses Gerät gesehen. Wähle aus, zu welchem Netzwerk es hinzugefügt werden soll."
+    }
+  },
+  "services": {
+    "name_device": {
+      "name": "Gerät benennen",
+      "description": "Fügt ein Gerät mit einem Namen zu den bekannten Geräten hinzu oder benennt es um, wenn es dort schon vorhanden ist. Danach gilt es nicht mehr als unbekannt.",
+      "fields": {
+        "mac": {
+          "name": "MAC-Adresse",
+          "description": "Die MAC-Adresse des Geräts in einer beliebigen üblichen Schreibweise."
+        },
+        "name": {
+          "name": "Name",
+          "description": "Der Name, der für das Gerät angezeigt wird. Darf kein ; und keine Zeilenumbrüche enthalten."
+        },
+        "config_entry_id": {
+          "name": "Netzwerk",
+          "description": "Optional. Der Network-Scanner-Eintrag, der aktualisiert werden soll. Standardmäßig jeder Eintrag, der dieses Gerät gesehen hat."
+        }
+      }
+    },
+    "ignore_device": {
+      "name": "Gerät ignorieren",
+      "description": "Fügt ein Gerät zu den ignorierten Geräten hinzu, damit es in Gerätelisten, Meldungen, Ereignissen und Aktivitäten ausgeblendet wird. Bekannte Geräte werden immer angezeigt.",
+      "fields": {
+        "mac": {
+          "name": "MAC-Adresse",
+          "description": "Die MAC-Adresse des Geräts in einer beliebigen üblichen Schreibweise."
+        },
+        "config_entry_id": {
+          "name": "Netzwerk",
+          "description": "Optional. Der Network-Scanner-Eintrag, der aktualisiert werden soll. Standardmäßig jeder Eintrag, der dieses Gerät gesehen hat."
+        }
+      }
+    }
+  },
+  "common": {
+    "alert_new_title": "Neues Gerät in deinem Netzwerk",
+    "alert_back_title": "Wieder in deinem Netzwerk",
+    "alert_back_message": "{name}, nach {duration}",
+    "alert_name_it": "Benennen",
+    "alert_save": "Speichern",
+    "alert_device_name": "Gerätename",
+    "alert_ignore": "Ignorieren",
+    "logbook_new": "hat sich zum ersten Mal mit dem Netzwerk verbunden",
+    "logbook_back": "ist nach {duration} wieder da",
+    "logbook_left": "hat das Netzwerk verlassen",
+    "unknown_device": "Unbekanntes Gerät",
+    "unknown_vendor": "Unbekannt",
+    "seen_ago": "vor {duration} gesehen",
+    "minutes": "{count} min",
+    "hours": "{count} h",
+    "one_day": "1 Tag",
+    "days": "{count} Tagen"
+  }
+}

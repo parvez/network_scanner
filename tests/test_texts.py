@@ -99,25 +99,46 @@ def test_card_services_exist() -> None:
         assert names.keys() <= _LABELS.keys()
 
 
-async def test_alert_in_russian(
+@pytest.mark.parametrize(
+    ("language", "new_title", "actions", "back_title", "back_message"),
+    [
+        (
+            "de",
+            "Neues Gerät in deinem Netzwerk",
+            ["Benennen", "Ignorieren"],
+            "Wieder in deinem Netzwerk",
+            "Unbekanntes Gerät, nach 2 h",
+        ),
+        (
+            "ru",
+            "Новое устройство в вашей сети",
+            ["Назвать", "Игнорировать"],
+            "Снова в вашей сети",
+            "Неизвестное устройство, время отсутствия: 2 ч",
+        ),
+    ],
+)
+async def test_alert_language(
     hass: HomeAssistant,
     fake_nmap: FakeNmap,
     config_entry: MockConfigEntry,
     phone: tuple[str, list[ServiceCall]],
+    language: str,
+    new_title: str,
+    actions: list[str],
+    back_title: str,
+    back_message: str,
 ) -> None:
     """Alerts are in Home Assistant's language."""
-    hass.config.language = "ru"
+    hass.config.language = language
     phone_id, calls = phone
     config_entry = entry_with_phones(config_entry, [phone_id])
     await setup_entry(hass, config_entry)
     add_new_host(fake_nmap)
     await rescan(hass, config_entry)
     data = calls[0].data
-    assert data["title"] == "Новое устройство в вашей сети"
-    assert [action["title"] for action in data["data"]["actions"]] == [
-        "Назвать",
-        "Игнорировать",
-    ]
+    assert data["title"] == new_title
+    assert [action["title"] for action in data["data"]["actions"]] == actions
 
     hass.config_entries.async_update_entry(
         config_entry, options={**config_entry.options, CONF_BACK_ALERT_AFTER: 60}
@@ -136,15 +157,14 @@ async def test_alert_in_russian(
     )
     await hass.async_block_till_done()
     data = calls[-1].data
-    assert data["title"] == "Снова в вашей сети"
-    assert data["message"] == (
-        f"Неизвестное устройство, время отсутствия: 2 ч\n192.168.1.47\n{NEW_MAC}"
-    )
+    assert data["title"] == back_title
+    assert data["message"] == f"{back_message}\n192.168.1.47\n{NEW_MAC}"
 
 
 @pytest.mark.parametrize(
     ("language", "duration", "message"),
     [
+        ("de", "3 Tagen", "ist nach 3 Tagen wieder da (192.168.1.47)"),
         ("ru", "3 дн.", "снова в сети, время отсутствия: 3 дн. (192.168.1.47)"),
         # Not translated, so in English.
         ("fi", "3 days", "is back after 3 days (192.168.1.47)"),
