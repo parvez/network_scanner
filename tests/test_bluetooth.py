@@ -32,6 +32,7 @@ from .bluetooth_data import (
 )
 
 RANDOM = "DA:A1:19:0A:0B:0C"
+PRIVATE = "12345678-1234-5678-1234-567812345678"
 
 Ask = Callable[..., Coroutine[Any, Any, dict[str, Any]]]
 
@@ -77,6 +78,8 @@ async def test_nearby(ask: Ask, program: Any) -> None:
                 service_data={HEART_RATE: b"\x01"},
                 time=time.monotonic() - 30,
                 raw=b"\x02\x01\x06",
+                service_uuids=[HEART_RATE, PRIVATE],
+                tx_power=-7,
             )
         )
     )["result"]
@@ -88,8 +91,10 @@ async def test_nearby(ask: Ask, program: Any) -> None:
     assert device == {
         "address": RANDOM,
         "name": "",
+        "address_type": "random",
         "public": False,
         "signal": -60,
+        "power": -7,
         "source": "hci0",
         "vendor": "",
         "messages": [],
@@ -102,6 +107,7 @@ async def test_nearby(ask: Ask, program: Any) -> None:
         "group": "||0x004C|",
         "manufacturer_data": {"0x004C": "12021003"},
         "service_data": {"180D": "01"},
+        "private_services": [PRIVATE],
         "raw": "020106",
     }
 
@@ -152,7 +158,7 @@ def test_packet() -> None:
     """What a device sends, as macwho reads it: length, type and data."""
     assert bluetooth.packet({}, {}, []) is None
     # A service of a maker's own has no number that macwho knows.
-    private = "12345678-1234-5678-1234-567812345678"
+    private = PRIVATE
     assert bluetooth.packet({}, {private: b"\x01"}, [private]) is None
     assert bluetooth.packet(
         {0x4C: b"\x12\x02"}, {HEART_RATE: b"\x01"}, [HEART_RATE]
@@ -189,23 +195,30 @@ def test_describe_by_number() -> None:
 
 
 @pytest.mark.parametrize(
-    ("details", "public"),
+    ("details", "kind"),
     [
-        ({"props": {"AddressType": "public"}}, True),
-        ({"props": {"AddressType": "random"}}, False),
+        ({"props": {"AddressType": "public"}}, "public"),
+        ({"props": {"AddressType": "random"}}, "random"),
         # An adapter's own numbers mean something else than a proxy's.
-        ({"props": {"AddressType": "random"}, "address_type": 0}, False),
-        ({"props": {}, "address_type": 1}, False),
+        ({"props": {"AddressType": "random"}, "address_type": 0}, "random"),
+        ({"props": {}, "address_type": 1}, None),
         # A proxy: 0 is public, 1 is random.
-        ({"address_type": 0}, True),
-        ({"address_type": 1}, False),
-        ({}, False),
-        (None, False),
+        ({"address_type": 0}, "public"),
+        ({"address_type": 1}, "random"),
+        ({}, None),
+        (None, None),
     ],
 )
-def test_is_public(details: Any, public: bool) -> None:
-    """Only an address that is known to stay the same is public."""
-    assert bluetooth.is_public(details) is public
+def test_address_type(details: Any, kind: str | None) -> None:
+    """Only what Home Assistant says about an address, and no guesses."""
+    assert bluetooth.address_type(details) == kind
+
+
+async def test_unknown_power(ask: Ask, program: Any) -> None:
+    """Bluetooth has a number for a power that isn't known."""
+    program()
+    [device] = (await ask(info(RANDOM, tx_power=-127)))["result"]["devices"]
+    assert device["power"] is None
 
 
 async def test_real_bluetooth(
