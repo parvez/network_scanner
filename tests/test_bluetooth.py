@@ -109,6 +109,11 @@ async def test_nearby(ask: Ask, program: Any) -> None:
         "service_data": {"180D": "01"},
         "private_services": [PRIVATE],
         "raw": "020106",
+        # A part without a name has its number.
+        "packet": [
+            {"name": "Flags", "value": "Discoverable"},
+            {"name": "0x99", "value": "00"},
+        ],
     }
 
 
@@ -131,6 +136,17 @@ async def test_macwho_words(ask: Ask, program: Any) -> None:
     assert log.read_text().splitlines() == [
         json.dumps([RANDOM, AIRTAG_PACKET, ADDRESS])
     ]
+
+
+async def test_older_macwho(ask: Ask, program: Any) -> None:
+    """Before 0.7.0 macwho gives no values, and the rest still works."""
+    program()
+    [device] = (await ask(info(RANDOM, manufacturer_data=OTHER_DATA)))["result"][
+        "devices"
+    ]
+    assert device["companies"] == ["Apple, Inc."]
+    assert device["messages"][0]["values"] == []
+    assert device["packet"] == []
 
 
 async def test_cards_share_an_answer(ask: Ask, program: Any) -> None:

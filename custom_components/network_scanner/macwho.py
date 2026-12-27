@@ -141,9 +141,20 @@ def look_up(path: str, inputs: list[str]) -> dict[str, dict[str, Any]] | None:
             if "messages" in answer:
                 answers[answer["input"]] = {
                     "messages": [
-                        {key: message[key] for key in _MEANING}
+                        {
+                            **{key: message[key] for key in _MEANING},
+                            # From 0.7.0, such as a battery level.
+                            "values": [
+                                {"name": value["name"], "value": value["value"]}
+                                for value in message.get("values", [])
+                            ],
+                        }
                         for message in answer["messages"]
-                    ]
+                    ],
+                    "packet": [
+                        {"name": part["name"] or part["type"], "value": part["value"]}
+                        for part in answer.get("packet", [])
+                    ],
                 }
             elif answer["vendor"] not in ("", "Private"):
                 answers[answer["input"]] = {"vendor": answer["vendor"]}

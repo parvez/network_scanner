@@ -233,10 +233,21 @@ async def async_nearby(hass: HomeAssistant) -> dict[str, Any]:
             )
             for info in infos
         }
+        # Some adapters also give the packet itself, which has more parts.
+        raws = {
+            info.address: f"packet:{raw.hex().upper()}"
+            for info in infos
+            if (raw := getattr(info, "raw", None))
+        }
         status = await _async_ask(
             hass,
             state,
-            [item for pair in packets.items() for item in pair if item],
+            [
+                item
+                for address, sent in packets.items()
+                for item in (address, sent, raws.get(address))
+                if item
+            ],
             now,
         )
         state.known = {address: state.known.get(address, {}) for address in packets}
@@ -283,6 +294,9 @@ async def async_nearby(hass: HomeAssistant) -> dict[str, Any]:
                         uuid for uuid in info.service_uuids if not _short_id(uuid)
                     ],
                     "raw": raw.hex() if raw else None,
+                    "packet": state.answers.get(raws.get(address, ""), {}).get(
+                        "packet", []
+                    ),
                 }
             )
         state.result = {"macwho": status, "now": time.time(), "devices": devices}

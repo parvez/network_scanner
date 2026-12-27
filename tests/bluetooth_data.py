@@ -32,6 +32,7 @@ AIRTAG = {
     "message": "Find My",
     "status": "Owner nearby",
     "confidence": "confirmed",
+    "values": [{"name": "Battery", "value": "Medium"}],
 }
 AIRTAG_DATA = {0x4C: bytes.fromhex("12021003")}
 AIRTAG_KEY = "|AirTag|Apple, Inc.|"
@@ -41,6 +42,13 @@ HEART_RATE = "0000180d-0000-1000-8000-00805f9b34fb"
 ANSWERS: dict[str, dict[str, Any]] = {
     ADDRESS: {"vendor": "Raspberry Pi Foundation"},
     AIRTAG_PACKET: {"messages": [AIRTAG]},
+    "packet:020106": {
+        "messages": [],
+        "packet": [
+            {"type": "0x01", "name": "Flags", "value": "Discoverable"},
+            {"type": "0x99", "name": "", "value": "00"},
+        ],
+    },
     "packet:04FF4C0099": {"messages": [APPLE]},
     "packet:03030D18": {
         "messages": [

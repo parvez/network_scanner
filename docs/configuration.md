@@ -69,7 +69,7 @@ A forgotten device that's still on your network, or joins it again, is new: the 
 
 nmap's vendor list is only as new as your nmap. If [macwho](https://github.com/parvez/macwho) 0.2.0 or later is installed, Network Scanner uses its vendor names, and keeps nmap's for any device macwho can't name. Nothing changes without it.
 
-The [Bluetooth card](cards.md#bluetooth) also uses it to name devices, and needs 0.6.0 or later.
+The [Bluetooth card](cards.md#bluetooth) also uses it to name devices, and needs 0.6.0 or later. From 0.7.0 it shows battery levels and other values too.
 
 It isn't included. Put it on the `PATH`, or in your Home Assistant configuration folder as `macwho`. If there is one in both places, the newer one is used. So if your Home Assistant came with an old macwho, a copy in the configuration folder replaces it. On Home Assistant OS, run this in a terminal add-on:
 

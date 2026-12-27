@@ -123,6 +123,7 @@ const TEXTS = {
     "fact_from_address": "Address registered to",
     "fact_data": "Data {id}",
     "fact_raw": "Raw packet",
+    "fact_packet": "What the packet says",
     "fact_adapter": "Seen by",
     "fact_address_type": "Address type",
     "fact_power": "Transmit power",
@@ -244,6 +245,7 @@ const TEXTS = {
     "fact_from_address": "Адрес зарегистрирован на",
     "fact_data": "Данные {id}",
     "fact_raw": "Исходный пакет",
+    "fact_packet": "Что в пакете",
     "fact_adapter": "Кем замечено",
     "fact_address_type": "Тип адреса",
     "fact_power": "Мощность передачи",
@@ -361,6 +363,7 @@ const TEXTS = {
     "fact_from_address": "Adresse registriert auf",
     "fact_data": "Daten {id}",
     "fact_raw": "Rohpaket",
+    "fact_packet": "Was im Paket steht",
     "fact_adapter": "Empfangen durch",
     "fact_address_type": "Adresstyp",
     "fact_power": "Sendeleistung",
@@ -504,7 +507,130 @@ const MACWHO_TEXTS = {
     "Windows desktop": "Компьютер с Windows",
     "Windows laptop": "Ноутбук с Windows",
     "Windows phone": "Телефон с Windows",
-    "Windows tablet": "Планшет с Windows"
+    "Windows tablet": "Планшет с Windows",
+    "Battery": "Батарея",
+    "Full": "Полная",
+    "Medium": "Средняя",
+    "Low": "Низкая",
+    "Very low": "Очень низкая",
+    "Beacon ID": "Идентификатор маячка",
+    "Major number": "Старший номер",
+    "Minor number": "Младший номер",
+    "Signal at 1 meter": "Сигнал на расстоянии 1 м",
+    "Signal at 0 meters": "Сигнал на расстоянии 0 м",
+    "Namespace": "Пространство имён",
+    "Instance": "Экземпляр",
+    "Temperature": "Температура",
+    "Packets sent": "Отправлено пакетов",
+    "Running for": "Время работы",
+    "Packet number": "Номер пакета",
+    "Humidity": "Влажность",
+    "Pressure": "Давление",
+    "Light": "Освещённость",
+    "Weight": "Вес",
+    "Dew point": "Точка росы",
+    "Count": "Количество",
+    "Energy": "Энергия",
+    "Power": "Мощность",
+    "Voltage": "Напряжение",
+    "State": "Состояние",
+    "Power supply": "Питание",
+    "Opening": "Проём",
+    "Air pollutants (VOC)": "Загрязнители воздуха (ЛОС)",
+    "Moisture": "Влага",
+    "Battery state": "Состояние батареи",
+    "Battery charging": "Зарядка батареи",
+    "Carbon monoxide": "Угарный газ",
+    "Cold": "Холод",
+    "Connectivity": "Подключение",
+    "Door": "Дверь",
+    "Garage door": "Гаражные ворота",
+    "Gas detector": "Датчик газа",
+    "Heat": "Нагрев",
+    "Light detected": "Обнаружен свет",
+    "Lock": "Замок",
+    "Moisture detector": "Датчик влаги",
+    "Motion": "Движение",
+    "Moving": "Перемещение",
+    "Occupancy": "Занятость",
+    "Plug": "Вилка",
+    "Presence": "Присутствие",
+    "Problem": "Проблема",
+    "Running": "Работает",
+    "Safety": "Безопасность",
+    "Smoke": "Дым",
+    "Sound": "Звук",
+    "Tamper": "Вскрытие",
+    "Vibration": "Вибрация",
+    "Window": "Окно",
+    "Button": "Кнопка",
+    "Command": "Команда",
+    "Dimmer": "Диммер",
+    "Rotation": "Поворот",
+    "Distance": "Расстояние",
+    "Duration": "Длительность",
+    "Current": "Ток",
+    "Speed": "Скорость",
+    "UV index": "УФ-индекс",
+    "Volume": "Объём",
+    "Water flow": "Расход воды",
+    "Gas": "Газ",
+    "Water": "Вода",
+    "Time": "Время",
+    "Acceleration": "Ускорение",
+    "Gyroscope": "Гироскоп",
+    "Text": "Текст",
+    "Raw": "Исходные данные",
+    "Volume storage": "Объём в хранилище",
+    "Conductivity": "Проводимость",
+    "Direction": "Направление",
+    "Precipitation": "Осадки",
+    "Channel": "Канал",
+    "Rotational speed": "Частота вращения",
+    "Light level": "Уровень освещённости",
+    "Settings revision": "Версия настроек",
+    "Frequency": "Частота",
+    "Progress": "Прогресс",
+    "Device type": "Тип устройства",
+    "Firmware": "Прошивка",
+    "Closed": "Закрыто",
+    "Open": "Открыто",
+    "Normal": "Нормально",
+    "Not charging": "Не заряжается",
+    "Charging": "Заряжается",
+    "Clear": "Не обнаружено",
+    "Detected": "Обнаружено",
+    "Disconnected": "Отключено",
+    "Connected": "Подключено",
+    "Hot": "Горячо",
+    "No": "Нет",
+    "Yes": "Да",
+    "Locked": "Заперто",
+    "Unlocked": "Не заперто",
+    "Dry": "Сухо",
+    "Wet": "Влажно",
+    "Not moving": "Не движется",
+    "Unplugged": "Отключено от сети",
+    "Plugged in": "Подключено к сети",
+    "Away": "Не дома",
+    "Home": "Дома",
+    "OK": "Всё в порядке",
+    "Not running": "Не работает",
+    "Unsafe": "Небезопасно",
+    "Safe": "Безопасно",
+    "Press": "Нажатие",
+    "Double press": "Двойное нажатие",
+    "Triple press": "Тройное нажатие",
+    "Long press": "Долгое нажатие",
+    "Long double press": "Долгое двойное нажатие",
+    "Long triple press": "Долгое тройное нажатие",
+    "Held": "Удерживается",
+    "Released": "Отпущено",
+    "Turned left": "Поворот влево",
+    "Turned right": "Поворот вправо",
+    "Toggle": "Переключить",
+    "Step up": "Шаг вверх",
+    "Step down": "Шаг вниз"
   },
   "de": {
     "Owner nearby": "Besitzer in der Nähe",
@@ -575,7 +701,122 @@ const MACWHO_TEXTS = {
     "Windows desktop": "Windows-PC",
     "Windows laptop": "Windows-Laptop",
     "Windows phone": "Windows-Handy",
-    "Windows tablet": "Windows-Tablet"
+    "Windows tablet": "Windows-Tablet",
+    "Battery": "Batterie",
+    "Full": "Voll",
+    "Medium": "Mittel",
+    "Low": "Niedrig",
+    "Very low": "Sehr niedrig",
+    "Beacon ID": "Beacon-ID",
+    "Major number": "Major-Nummer",
+    "Minor number": "Minor-Nummer",
+    "Signal at 1 meter": "Signal in 1 m",
+    "Signal at 0 meters": "Signal in 0 m",
+    "Namespace": "Namensraum",
+    "Instance": "Instanz",
+    "Temperature": "Temperatur",
+    "Packets sent": "Gesendete Pakete",
+    "Running for": "Läuft seit",
+    "Packet number": "Paketnummer",
+    "Humidity": "Luftfeuchtigkeit",
+    "Pressure": "Druck",
+    "Light": "Licht",
+    "Weight": "Gewicht",
+    "Dew point": "Taupunkt",
+    "Count": "Anzahl",
+    "Energy": "Energie",
+    "Power": "Leistung",
+    "Voltage": "Spannung",
+    "State": "Zustand",
+    "Power supply": "Stromversorgung",
+    "Opening": "Öffnung",
+    "Air pollutants (VOC)": "Luftschadstoffe (VOC)",
+    "Moisture": "Feuchtigkeit",
+    "Battery state": "Batteriestand",
+    "Battery charging": "Akku wird geladen",
+    "Carbon monoxide": "Kohlenmonoxid",
+    "Cold": "Kälte",
+    "Connectivity": "Verbindung",
+    "Door": "Tür",
+    "Garage door": "Garagentor",
+    "Gas detector": "Gasmelder",
+    "Heat": "Hitze",
+    "Light detected": "Licht erkannt",
+    "Lock": "Schloss",
+    "Moisture detector": "Feuchtigkeitsmelder",
+    "Motion": "Bewegung",
+    "Moving": "In Bewegung",
+    "Occupancy": "Belegung",
+    "Plug": "Stecker",
+    "Presence": "Anwesenheit",
+    "Running": "In Betrieb",
+    "Safety": "Sicherheit",
+    "Smoke": "Rauch",
+    "Sound": "Geräusch",
+    "Tamper": "Manipulation",
+    "Window": "Fenster",
+    "Button": "Taster",
+    "Command": "Befehl",
+    "Rotation": "Drehung",
+    "Distance": "Entfernung",
+    "Duration": "Dauer",
+    "Current": "Strom",
+    "Speed": "Geschwindigkeit",
+    "UV index": "UV-Index",
+    "Volume": "Volumen",
+    "Water flow": "Wasserdurchfluss",
+    "Water": "Wasser",
+    "Time": "Zeit",
+    "Acceleration": "Beschleunigung",
+    "Gyroscope": "Gyroskop",
+    "Raw": "Rohdaten",
+    "Volume storage": "Gespeichertes Volumen",
+    "Conductivity": "Leitfähigkeit",
+    "Direction": "Richtung",
+    "Precipitation": "Niederschlag",
+    "Channel": "Kanal",
+    "Rotational speed": "Drehzahl",
+    "Light level": "Helligkeitsstufe",
+    "Settings revision": "Einstellungsversion",
+    "Frequency": "Frequenz",
+    "Progress": "Fortschritt",
+    "Device type": "Gerätetyp",
+    "Closed": "Geschlossen",
+    "Open": "Offen",
+    "Not charging": "Lädt nicht",
+    "Charging": "Lädt",
+    "Clear": "Nichts erkannt",
+    "Detected": "Erkannt",
+    "Disconnected": "Getrennt",
+    "Connected": "Verbunden",
+    "Hot": "Heiß",
+    "No": "Nein",
+    "Yes": "Ja",
+    "Locked": "Verriegelt",
+    "Unlocked": "Entriegelt",
+    "Dry": "Trocken",
+    "Wet": "Nass",
+    "Not moving": "Nicht in Bewegung",
+    "Unplugged": "Ausgesteckt",
+    "Plugged in": "Eingesteckt",
+    "Away": "Abwesend",
+    "Home": "Zuhause",
+    "Not running": "Nicht in Betrieb",
+    "Unsafe": "Unsicher",
+    "Safe": "Sicher",
+    "Press": "Gedrückt",
+    "Double press": "Doppelt gedrückt",
+    "Triple press": "Dreimal gedrückt",
+    "Long press": "Lang gedrückt",
+    "Long double press": "Lang doppelt gedrückt",
+    "Long triple press": "Lang dreimal gedrückt",
+    "Held": "Gehalten",
+    "Released": "Losgelassen",
+    "Turned left": "Nach links gedreht",
+    "Turned right": "Nach rechts gedreht",
+    "Toggle": "Umschalten",
+    "Step up": "Stufe hoch",
+    "Step down": "Stufe runter"
   }
 };
 
@@ -603,6 +844,8 @@ function t(key, values = {}) {
 
 const serviceLabel = (service) => SERVICE_NAMES[language]?.[service.type] || service.label;
 
+// Values that say little by themselves, so they are only in the details.
+const QUIET_VALUES = new Set(["Packet number", "Device type", "Firmware", "Major number", "Minor number", "Signal at 0 meters", "Signal at 1 meter", "Packets sent"]);
 const macwhoText = (text) => MACWHO_TEXTS[language]?.[text] || text;
 
 /* ---------- Data ---------- */
@@ -1484,6 +1727,17 @@ function addressText({ address, address_type: type }) {
   return t(["address_temporary", "address_changes"][parseInt(address.slice(0, 2), 16) >> 6] || "address_random");
 }
 
+/** What a device's messages measure or contain, as [name, value]. */
+const valuesOf = (ad) =>
+  [...new Map(ad.messages.flatMap((m) => m.values).map(({ name, value }) => [`${name} ${value}`, [name, value]])).values()];
+
+/** The values to show in a row. IDs are too long for it. */
+const shortValues = (ad) =>
+  valuesOf(ad)
+    .filter(([name, value]) => !QUIET_VALUES.has(name) && !/^[0-9A-F-]{12,}$/.test(value))
+    .map(([name, value]) => `${macwhoText(name)}: ${macwhoText(value)}`)
+    .join(", ");
+
 const bluetoothIcon = (...texts) =>
   texts.map((text) => pick(BLUETOOTH_ICONS, text) || pick(WORD_ICONS, text)).find(Boolean) || "bluetooth";
 
@@ -1508,6 +1762,7 @@ class BluetoothCard extends DevicesCard {
     .members { margin-top: 7px; }
     [hidden] { display: none !important; }
     dl { max-height: none; }
+    .part { margin-top: 10px; font-size: 13px; }
   `;
 
   layout() {
@@ -1715,7 +1970,7 @@ class BluetoothCard extends DevicesCard {
     return [
       ...(followed ? said(followed) : []), ...(kind ? said(kind) : []),
       ...group.flatMap((ad) => [ad.name, ad.address, typeText(ad), ...ad.companies, ...ad.numbers, ...ad.messages.flatMap((m) =>
-        [m.id, m.name, m.type, m.status, macwhoText(m.status), macwhoText(m.message)])]),
+        [m.id, m.name, m.type, m.status, macwhoText(m.status), macwhoText(m.message)]), shortValues(ad)]),
     ].join(" ").toLowerCase();
   }
 
@@ -1734,6 +1989,7 @@ class BluetoothCard extends DevicesCard {
       const service = id.startsWith("service:");
       rows.push([t(service ? "fact_service" : "fact_company", { id: id.replace("service:", "") }), [name, ...said].filter(Boolean).join(" · ")]);
     }
+    rows.push(...valuesOf(ad).map(([name, value]) => [macwhoText(name), macwhoText(value)]));
     rows.push([t("fact_address"), ad.address], [t("fact_address_type"), addressText(ad)]);
     if (ad.vendor) rows.push([t("fact_from_address"), ad.vendor]);
     if (ad.private_services.length) rows.push([t("fact_services"), ad.private_services.join(", ")]);
@@ -1741,9 +1997,10 @@ class BluetoothCard extends DevicesCard {
     if (ad.raw) rows.push([t("fact_raw"), ad.raw]);
     if (ad.power !== null) rows.push([t("fact_power"), t("signal", { count: ad.power })]);
     rows.push([t("fact_adapter"), ad.source]);
+    const list = (items) => items.map(([name, value]) => `<dt>${esc(name)}</dt><dd>${esc(value || "–")}</dd>`).join("");
     return (
-      `<dl class="mono">${rows.map(([name, value]) => `<dt>${esc(name)}</dt><dd>${esc(value || "–")}</dd>`).join("")}` +
-      `<dt>${esc(t("fact_seen"))}</dt><dd data-seen="${esc(ad.address)}"></dd></dl>`
+      `<dl class="mono">${list(rows)}<dt>${esc(t("fact_seen"))}</dt><dd data-seen="${esc(ad.address)}"></dd></dl>` +
+      (ad.packet.length ? `<div class="part">${esc(t("fact_packet"))}</div><dl class="mono">${list(ad.packet.map(({ name, value }) => [name, value]))}</dl>` : "")
     );
   }
 
@@ -1754,7 +2011,8 @@ class BluetoothCard extends DevicesCard {
   member(ad) {
     return (
       `<div class="member"><div class="row"><span><span class="mono">${esc(ad.address)}</span>` +
-      `<div class="sub">${esc(ad.statuses.map(macwhoText).join(", "))}</div></span>` +
+      [ad.statuses.map(macwhoText).join(", "), shortValues(ad)].filter(Boolean).map((line) => `<div class="sub">${esc(line)}</div>`).join("") +
+      "</span>" +
       `<span class="sub" ${this.live([ad])}><span></span> · <span></span></span></div>` +
       this.details(ad.address, this.arrow(), this.facts(ad)) +
       "</div>"
@@ -1777,7 +2035,8 @@ class BluetoothCard extends DevicesCard {
     const having = (status) => group.filter((one) => one.statuses.includes(status)).length;
     const statuses = unique(group.flatMap((one) => one.statuses))
       .map((status) => (having(status) === group.length ? macwhoText(status) : `${macwhoText(status)} (${having(status)})`));
-    const lines = [named ? own : "", type, type ? "" : services, companies.filter((c) => c !== title).join(", "), statuses.join(", ")];
+    const lines = [named ? own : "", type, type ? "" : services, companies.filter((c) => c !== title).join(", "), statuses.join(", "),
+      group.length === 1 ? shortValues(ad) : ""];
     const symbol = bluetoothIcon(...(followed ? [followed.type, named] : []), (about.types || []).join(" "), own);
     const isNew = followed?.first_seen && Date.now() - new Date(followed.first_seen) < DAY;
     return (
