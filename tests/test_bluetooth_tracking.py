@@ -210,9 +210,14 @@ def test_replaced_address_counts_once(clock: Clock) -> None:
 
 def test_unknown_kinds_are_not_activity(clock: Clock) -> None:
     """Nothing can be said about them."""
-    stranger = device(public=False, group="|||")
-    clock.run(20, stranger)
+    strangers = [
+        device(public=False, group="|||"),
+        device(OTHER, public=False, group="||0x004C, 0x0075|"),
+    ]
+    clock.run(20, *strangers)
     assert clock.tracking.count("|||") == 1
+    vendors = {kind["vendor"] for kind in clock.tracking.kinds}
+    assert vendors == {"", "0x004C, 0x0075"}
     clock.run(20)
     assert clock.events == []
     assert clock.tracking.kinds == []

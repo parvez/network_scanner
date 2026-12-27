@@ -71,7 +71,7 @@ nmap's vendor list is only as new as your nmap. If [macwho](https://github.com/p
 
 The [Bluetooth card](cards.md#bluetooth) also uses it to name devices, and needs 0.6.0 or later.
 
-It isn't included. Put it on the `PATH`, or in your Home Assistant configuration folder as `macwho`. On Home Assistant OS, run this in a terminal add-on:
+It isn't included. Put it on the `PATH`, or in your Home Assistant configuration folder as `macwho`. If there is one in both places, the newer one is used. So if your Home Assistant came with an old macwho, a copy in the configuration folder replaces it. On Home Assistant OS, run this in a terminal add-on:
 
 ```sh
 cd /config

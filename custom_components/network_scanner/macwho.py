@@ -27,13 +27,27 @@ _versions: dict[tuple[str, float], tuple[int, ...] | None] = {}
 
 
 def find(config_dir: str) -> str | None:
-    """Return the macwho program on PATH or in the configuration folder."""
-    if path := shutil.which("macwho"):
-        return path
+    """Return the newest macwho on PATH or in the configuration folder.
+
+    Some ways to install Home Assistant include one, which can be old. A copy
+    in the configuration folder can then replace it.
+    """
+    found = [path] if (path := shutil.which("macwho")) else []
     local = os.path.join(config_dir, "macwho")
     if os.path.isfile(local) and os.access(local, os.X_OK):
-        return local
-    return None
+        found.append(local)
+    # The first one wins if they are equally new.
+    return max(found, key=_rank) if len(found) > 1 else next(iter(found), None)
+
+
+def _rank(path: str) -> tuple[int, tuple[int, ...]]:
+    """Return how new a macwho is, to compare it with another."""
+    try:
+        version = _version(path)
+    except (OSError, subprocess.SubprocessError):
+        return 0, ()
+    # One without a number was built by hand, so somebody wants to use it.
+    return (2, ()) if version is None else (1, version)
 
 
 def vendors(path: str, macs: list[str]) -> dict[str, str]:
