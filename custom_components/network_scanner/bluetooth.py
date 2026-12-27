@@ -79,18 +79,19 @@ def _heard(hass: HomeAssistant) -> list[BluetoothServiceInfoBleak]:
     return list(bluetooth.async_discovered_service_info(hass, connectable=False))
 
 
-def is_public(details: Any) -> bool:
-    """Return whether an address is registered to a maker and stays the same.
+def address_type(details: Any) -> str | None:
+    """Return "public" or "random", or None if Home Assistant doesn't say.
 
-    Bluetooth adapters say so in words, proxies with 0 or 1. Without either,
-    it counts as random: following an address that changes makes no sense.
+    A public address is registered to a maker and stays the same. Bluetooth
+    adapters say which it is in words, proxies with 0 or 1.
     """
     if not isinstance(details, dict):
-        return False
+        return None
     props = details.get("props")
     if isinstance(props, dict):
-        return props.get("AddressType") == "public"
-    return details.get("address_type") == 0
+        kind = props.get("AddressType")
+        return kind if kind in ("public", "random") else None
+    return {0: "public", 1: "random"}.get(details.get("address_type"))
 
 
 def _short_id(uuid: str) -> str | None:
@@ -252,12 +253,18 @@ async def async_nearby(hass: HomeAssistant) -> dict[str, Any]:
                 now,
             )
             raw = getattr(info, "raw", None)
+            kind = address_type(getattr(info.device, "details", None))
             devices.append(
                 {
                     "address": address,
                     "name": name,
-                    "public": is_public(getattr(info.device, "details", None)),
+                    "address_type": kind,
+                    # Following an address that may change makes no sense, so
+                    # it has to be known that this one doesn't.
+                    "public": kind == "public",
                     "signal": info.rssi,
+                    # Bluetooth says -127 if it isn't known.
+                    "power": None if info.tx_power == -127 else info.tx_power,
                     "heard": round(min(info.time + clock, time.time()), 1),
                     "source": info.source,
                     "vendor": vendor,
@@ -271,6 +278,10 @@ async def async_nearby(hass: HomeAssistant) -> dict[str, Any]:
                         _short_id(uuid) or uuid: data.hex()
                         for uuid, data in info.service_data.items()
                     },
+                    # Services of a maker's own, which are in no list.
+                    "private_services": [
+                        uuid for uuid in info.service_uuids if not _short_id(uuid)
+                    ],
                     "raw": raw.hex() if raw else None,
                 }
             )

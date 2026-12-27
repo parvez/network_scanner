@@ -124,6 +124,15 @@ const TEXTS = {
     "fact_data": "Data {id}",
     "fact_raw": "Raw packet",
     "fact_adapter": "Seen by",
+    "fact_address_type": "Address type",
+    "fact_power": "Transmit power",
+    "fact_services": "Private services",
+    "fact_seen": "Last seen",
+    "address_public": "Public, always the same",
+    "address_changes": "Random, changes regularly",
+    "address_temporary": "Random, temporary",
+    "address_random": "Random",
+    "address_unknown": "Not known",
     "label_group": "Group devices of the same kind",
     "label_min_signal": "Weakest signal to show",
     "help_min_signal": "For example -85 to leave out devices that are far away. Leave empty for all."
@@ -236,6 +245,15 @@ const TEXTS = {
     "fact_data": "Данные {id}",
     "fact_raw": "Исходный пакет",
     "fact_adapter": "Кем замечено",
+    "fact_address_type": "Тип адреса",
+    "fact_power": "Мощность передачи",
+    "fact_services": "Собственные службы",
+    "fact_seen": "Последний раз",
+    "address_public": "Публичный, не меняется",
+    "address_changes": "Случайный, регулярно меняется",
+    "address_temporary": "Случайный, временный",
+    "address_random": "Случайный",
+    "address_unknown": "Неизвестно",
     "label_group": "Группировать одинаковые устройства",
     "label_min_signal": "Самый слабый сигнал для показа",
     "help_min_signal": "Например, -85, чтобы скрыть далёкие устройства. Оставьте пустым, чтобы показывать все."
@@ -344,6 +362,15 @@ const TEXTS = {
     "fact_data": "Daten {id}",
     "fact_raw": "Rohpaket",
     "fact_adapter": "Empfangen durch",
+    "fact_address_type": "Adresstyp",
+    "fact_power": "Sendeleistung",
+    "fact_services": "Eigene Dienste",
+    "fact_seen": "Zuletzt gesehen",
+    "address_public": "Öffentlich, bleibt gleich",
+    "address_changes": "Zufällig, wechselt regelmäßig",
+    "address_temporary": "Zufällig, vorübergehend",
+    "address_random": "Zufällig",
+    "address_unknown": "Nicht bekannt",
     "label_group": "Geräte gleicher Art gruppieren",
     "label_min_signal": "Schwächstes angezeigtes Signal",
     "help_min_signal": "Zum Beispiel -85, um weit entfernte Geräte auszublenden. Leer lassen, um alle anzuzeigen."
@@ -1447,6 +1474,16 @@ const kindTitle = (own, device, company) => own || typeText(device) || company |
 const companyText = (company) =>
   /^0x[0-9A-F]{4}(, 0x[0-9A-F]{4})*$/.test(company || "") ? t("company_number", { id: company }) : company;
 
+/**
+ * What kind of address it is. The first two bits of a random one say more, but
+ * not for sure if both are 1: that means "stays the same", and AirTags use it
+ * for addresses that change.
+ */
+function addressText({ address, address_type: type }) {
+  if (type !== "random") return t(type === "public" ? "address_public" : "address_unknown");
+  return t(["address_temporary", "address_changes"][parseInt(address.slice(0, 2), 16) >> 6] || "address_random");
+}
+
 const bluetoothIcon = (...texts) =>
   texts.map((text) => pick(BLUETOOTH_ICONS, text) || pick(WORD_ICONS, text)).find(Boolean) || "bluetooth";
 
@@ -1666,6 +1703,11 @@ class BluetoothCard extends DevicesCard {
       const text = ago(Math.max(...ads.map((ad) => ad.heard)) * 1000);
       if (seen.textContent !== text) seen.textContent = text;
     }
+    for (const element of this.shadowRoot.querySelectorAll("[data-seen]")) {
+      const ad = this._ads.get(element.dataset.seen);
+      const text = ad ? ago(ad.heard * 1000) : "";
+      if (text && element.textContent !== text) element.textContent = text;
+    }
   }
 
   searchText({ followed, kind, group }) {
@@ -1692,12 +1734,17 @@ class BluetoothCard extends DevicesCard {
       const service = id.startsWith("service:");
       rows.push([t(service ? "fact_service" : "fact_company", { id: id.replace("service:", "") }), [name, ...said].filter(Boolean).join(" · ")]);
     }
+    rows.push([t("fact_address"), ad.address], [t("fact_address_type"), addressText(ad)]);
     if (ad.vendor) rows.push([t("fact_from_address"), ad.vendor]);
-    rows.push([t("fact_address"), ad.address]);
+    if (ad.private_services.length) rows.push([t("fact_services"), ad.private_services.join(", ")]);
     for (const [id, data] of Object.entries({ ...ad.manufacturer_data, ...ad.service_data })) rows.push([t("fact_data", { id }), data]);
     if (ad.raw) rows.push([t("fact_raw"), ad.raw]);
+    if (ad.power !== null) rows.push([t("fact_power"), t("signal", { count: ad.power })]);
     rows.push([t("fact_adapter"), ad.source]);
-    return `<dl class="mono">${rows.map(([name, value]) => `<dt>${esc(name)}</dt><dd>${esc(value || "–")}</dd>`).join("")}</dl>`;
+    return (
+      `<dl class="mono">${rows.map(([name, value]) => `<dt>${esc(name)}</dt><dd>${esc(value || "–")}</dd>`).join("")}` +
+      `<dt>${esc(t("fact_seen"))}</dt><dd data-seen="${esc(ad.address)}"></dd></dl>`
+    );
   }
 
   arrow() {
