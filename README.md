@@ -30,6 +30,10 @@ Get an alert on your phone the first time an unknown device appears, and answer 
 
 Not just an IP address. Network Scanner also shows the vendor, response time, last 24 hours online, and the **services a device announces**: AirPlay, HomeKit, printing, Z-Wave JS and more. If Home Assistant already knows the device, its brand and model show too. [What it knows](https://github.com/parvez/network_scanner/blob/main/docs/devices.md)
 
+### 📶 See the Bluetooth devices around you
+
+AirTags and other trackers, headphones, TVs, fitness machines: a live list of what is nearby, what it is and who makes it. Needs Bluetooth in Home Assistant, and [macwho](https://github.com/parvez/network_scanner/blob/main/docs/configuration.md#vendor-names-from-macwho) for the names. [The Bluetooth card](https://github.com/parvez/network_scanner/blob/main/docs/cards.md#bluetooth)
+
 ### 🏠 Use it for presence
 
 Every device you name gets a tracker that's home or away. Add it to a person, or use it to turn off the lights when the last phone leaves. [Presence](https://github.com/parvez/network_scanner/blob/main/docs/devices.md#presence-entities)
@@ -55,10 +59,18 @@ Edit a dashboard, choose **Add card** and search for `Network Scanner`. If you s
 | **Tiles** | Active and inactive counts, and a button to scan now. Tap a count to switch the Devices card. |
 | **Devices** | Every device with an icon, status, 24-hour history and services, in active and inactive tabs with search. **Name it** and **Ignore** buttons on unknown devices. |
 | **Activity** | A timeline of new, returning and departed devices. |
+| **Bluetooth** | Bluetooth devices nearby, live: AirTags, trackers, headphones, TVs and more. For administrators, and only if Home Assistant has Bluetooth. [What it needs](https://github.com/parvez/network_scanner/blob/main/docs/cards.md#bluetooth) |
 
 They follow your theme and fit on a phone:
 
 <img alt="The cards on a phone: tiles and devices on the left, the activity timeline on the right" src="https://raw.githubusercontent.com/parvez/network_scanner/main/docs/images/phone.png" width="560">
+
+The Bluetooth card:
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/parvez/network_scanner/main/docs/images/bluetooth-light.png">
+  <img alt="The Bluetooth card: Apple devices, a group of three AirTags opened to show which are near their owner, a Samsung home appliance, a fitness machine, a Find My accessory and a Tile" src="https://raw.githubusercontent.com/parvez/network_scanner/main/docs/images/bluetooth.png" width="460">
+</picture>
 
 [Card options](https://github.com/parvez/network_scanner/blob/main/docs/cards.md) · [Make your own cards](https://github.com/parvez/network_scanner/blob/main/docs/custom-cards.md)
 
@@ -90,7 +102,7 @@ Copy `custom_components/network_scanner` into the `custom_components` folder of 
 
 <a name="vendor-names-from-macwho"></a>
 
-Optional: [macwho](https://github.com/parvez/network_scanner/blob/main/docs/configuration.md#vendor-names-from-macwho), for more up-to-date vendor names.
+Optional: [macwho](https://github.com/parvez/network_scanner/blob/main/docs/configuration.md#vendor-names-from-macwho), for more up-to-date vendor names, and to name Bluetooth devices.
 
 ## Documentation
 
@@ -106,7 +118,7 @@ Optional: [macwho](https://github.com/parvez/network_scanner/blob/main/docs/conf
 
 ## Privacy
 
-Scanning happens on your own network, and the results stay in Home Assistant. Phone alerts are sent through the Home Assistant app. The diagnostics download leaves out names and MAC addresses, but includes IP addresses and vendors.
+Scanning happens on your own network, and the results stay in Home Assistant. The Bluetooth card shows what Home Assistant already receives, and saves nothing. Phone alerts are sent through the Home Assistant app. The diagnostics download leaves out names and MAC addresses, but includes IP addresses and vendors.
 
 ## Contributing
 

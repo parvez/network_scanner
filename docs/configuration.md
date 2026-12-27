@@ -68,6 +68,8 @@ A forgotten device that's still on your network, or joins it again, is new: the 
 
 nmap's vendor list is only as new as your nmap. If [macwho](https://github.com/parvez/macwho) 0.2.0 or later is installed, Network Scanner uses its vendor names, and keeps nmap's for any device macwho can't name. Nothing changes without it.
 
+The [Bluetooth card](cards.md#bluetooth) also uses it to name devices, and needs 0.6.0 or later.
+
 It isn't included. Put it on the `PATH`, or in your Home Assistant configuration folder as `macwho`. On Home Assistant OS, run this in a terminal add-on:
 
 ```sh
@@ -76,4 +78,4 @@ case $(uname -m) in x86_64) arch=amd64 ;; aarch64) arch=arm64 ;; *) arch=armv7 ;
 curl -fL -o macwho https://github.com/parvez/macwho/releases/latest/download/macwho-linux-$arch && chmod +x macwho
 ```
 
-The next scan uses it; no restart is needed. macwho goes online once a day to get its list. The list is downloaded; your MAC addresses are not sent anywhere.
+The next scan uses it; no restart is needed. macwho goes online once a day to get its list. The list is downloaded; your devices' addresses and messages are not sent anywhere.

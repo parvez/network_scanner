@@ -1,6 +1,6 @@
 # Make your own cards
 
-Network Scanner [comes with three cards](https://github.com/parvez/network_scanner#dashboard-cards). To design your own, use the sensors' attributes with other cards. These are examples to start from.
+Network Scanner [comes with four cards](https://github.com/parvez/network_scanner#dashboard-cards). To design your own, use the sensors' attributes with other cards. These are examples to start from.
 
 Entity IDs below are for a new install. If you upgraded from 1.x, your sensor is still `sensor.network_scanner`.
 
