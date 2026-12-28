@@ -95,12 +95,14 @@
         "description": "Follow the Bluetooth devices nearby over time. Devices with a fixed address are followed one by one, like those on your network. Phones, AirTags and others change their address regularly, so they are only counted, for each kind.",
         "data": {
           "bluetooth_tracking": "Track Bluetooth devices",
+          "bluetooth_log": "Save details of every device",
           "bluetooth_devices": "Known Bluetooth devices",
           "bluetooth_ignored": "Ignored Bluetooth devices",
           "bluetooth_kinds": "Count sensors"
         },
         "data_description": {
           "bluetooth_tracking": "Remembers which devices were nearby, for the Bluetooth cards and sensors. Every user of your Home Assistant can see them. Turning it off removes the sensors and the Bluetooth presence trackers.",
+          "bluetooth_log": "Keeps the newest 5,000 times that a Bluetooth address came or went, with everything known about the device, including phones and others that only pass by. The Bluetooth Activity card shows them to administrators. Turning it off deletes them.",
           "bluetooth_devices": "One device per line as `MAC;name;type`. Naming a device on the Bluetooth card adds it here. Each gets a presence tracker, unless those are turned off in Settings.",
           "bluetooth_ignored": "Devices to hide from the Bluetooth lists and activity. One MAC address per line, optionally followed by `;` and a note.",
           "bluetooth_kinds": "Each kind you pick gets a sensor with how many are nearby, for automations. Kinds show up here after tracking has heard them."

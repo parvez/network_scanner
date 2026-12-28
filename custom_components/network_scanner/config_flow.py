@@ -42,6 +42,7 @@ from .const import (
     CONF_BLUETOOTH_DEVICES,
     CONF_BLUETOOTH_IGNORED,
     CONF_BLUETOOTH_KINDS,
+    CONF_BLUETOOTH_LOG,
     CONF_BLUETOOTH_TRACKING,
     CONF_DEVICES,
     CONF_EXTRA_ARGUMENTS,
@@ -52,6 +53,7 @@ from .const import (
     CONF_SCAN_INTERVAL,
     CONF_TRACKERS,
     DEFAULT_BACK_ALERT_AFTER,
+    DEFAULT_BLUETOOTH_LOG,
     DEFAULT_INACTIVE_AFTER,
     DEFAULT_IP_RANGE,
     DEFAULT_OPTIONS,
@@ -480,6 +482,7 @@ class NetworkScannerOptionsFlow(OptionsFlowWithReload):
                     data={
                         **options,
                         CONF_BLUETOOTH_TRACKING: user_input[CONF_BLUETOOTH_TRACKING],
+                        CONF_BLUETOOTH_LOG: user_input[CONF_BLUETOOTH_LOG],
                         CONF_BLUETOOTH_DEVICES: merge_device_names(
                             devices,
                             self._shown_devices or "",
@@ -499,6 +502,10 @@ class NetworkScannerOptionsFlow(OptionsFlowWithReload):
 
         fields: dict[vol.Marker, Any] = {
             vol.Required(CONF_BLUETOOTH_TRACKING, default=False): BooleanSelector(),
+            vol.Required(
+                CONF_BLUETOOTH_LOG,
+                default=options.get(CONF_BLUETOOTH_LOG, DEFAULT_BLUETOOTH_LOG),
+            ): BooleanSelector(),
             vol.Optional(CONF_BLUETOOTH_DEVICES): TextSelector(
                 TextSelectorConfig(multiline=True)
             ),

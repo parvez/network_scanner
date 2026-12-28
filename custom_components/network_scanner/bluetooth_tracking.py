@@ -21,6 +21,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .bluetooth import async_nearby, async_remember_public, is_listening
+from .bluetooth_log import BluetoothLog
 from .const import (
     CONF_BLUETOOTH_TRACKING,
     DOMAIN,
@@ -147,9 +148,11 @@ class BluetoothTracking:
         entry_id: str,
         known_devices: dict[str, KnownDevice],
         ignored: Collection[str],
+        log: BluetoothLog | None = None,
     ) -> None:
         """Initialize the tracking."""
         self._hass = hass
+        self.log = log
         self._store = _store(hass, entry_id)
         self.known_devices = known_devices
         self.ignored = set(ignored)
@@ -175,6 +178,8 @@ class BluetoothTracking:
             self._activity = list(data["activity"])
             self._seeded = True
             async_remember_public(self._hass, self._devices)
+        if self.log is not None:
+            await self.log.async_load()
 
     @callback
     def async_start(self) -> None:
@@ -195,6 +200,8 @@ class BluetoothTracking:
         if self._seeded:
             await self._store.async_save(self._data())
         self._closed = True
+        if self.log is not None:
+            await self.log.async_stop()
 
     async def async_update(self) -> None:
         """Take in what has been heard."""
@@ -206,8 +213,15 @@ class BluetoothTracking:
                 self._notify()
             return
         nearby = await async_nearby(self._hass)
-        if not self._closed:
-            self.record(nearby["devices"], dt_util.utcnow())
+        if self._closed:
+            return
+        now = dt_util.utcnow()
+        known = set(self._devices)
+        self.record(nearby["devices"], now)
+        if self.log is not None and self._listening_since is not None:
+            await self.log.async_record(
+                nearby["devices"], now, self._listening_since, known, GONE_AFTER
+            )
 
     @callback
     def record(self, nearby: list[dict[str, Any]], now: datetime) -> None:

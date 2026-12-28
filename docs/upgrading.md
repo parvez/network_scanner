@@ -2,6 +2,12 @@
 
 What changed in each version. You can update straight to the newest one.
 
+## Upgrading to 3.11
+
+Nothing needs changing. After updating, restart Home Assistant and refresh the page without the cache.
+
+- **Bluetooth has a log, and it's on.** It saves the details of every Bluetooth address that comes or goes, neighbors' and passers-by included, up to the newest 5,000 events. Only administrators see it, on the [Bluetooth Activity](bluetooth.md#the-log) card. [Turn it off](bluetooth.md#turning-it-off) if you don't want that.
+
 ## Upgrading to 3.10
 
 Nothing needs changing. After updating, restart Home Assistant and refresh the page without the cache.

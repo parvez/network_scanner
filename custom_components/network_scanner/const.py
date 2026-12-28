@@ -32,6 +32,9 @@ DEFAULT_TRACKERS: Final = True
 # bluetooth_tracking.py decides. The lists
 # are like the ones for the network, but separate.
 CONF_BLUETOOTH_TRACKING: Final = "bluetooth_tracking"
+# Whether tracking also keeps a log with the details of every address.
+CONF_BLUETOOTH_LOG: Final = "bluetooth_log"
+DEFAULT_BLUETOOTH_LOG: Final = True
 CONF_BLUETOOTH_DEVICES: Final = "bluetooth_devices"
 CONF_BLUETOOTH_IGNORED: Final = "bluetooth_ignored"
 # The kinds of devices that get a sensor with how many there are.

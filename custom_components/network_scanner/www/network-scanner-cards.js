@@ -73,6 +73,9 @@ const TEXTS = {
     "event_new": "New",
     "event_back": "Back",
     "event_left": "Left",
+    "event_here": "Already here",
+    "stayed": "Here for {duration}",
+    "older": "Show older",
     "away": "Away {duration}",
     "today": "Today",
     "yesterday": "Yesterday",
@@ -92,6 +95,7 @@ const TEXTS = {
     "help_show_tabs": "You can hide them if you use the Network Scanner tiles, which switch this list too.",
     "help_show_actions": "Adds buttons to unknown devices. Only administrators see them.",
     "help_max_events": "Network Scanner keeps the newest 50.",
+    "help_log_events": "Administrators can show older ones with a button, up to the newest 5,000.",
     "help_network": "Leave empty for every network you scan.",
     "summary_card": "Network Scanner: Tiles",
     "summary_card_about": "Active and inactive device counts, and a button to scan now.",
@@ -129,6 +133,7 @@ const TEXTS = {
     "fact_power": "Transmit power",
     "fact_services": "Private services",
     "fact_seen": "Last seen",
+    "fact_signal": "Signal",
     "address_public": "Public, always the same",
     "address_changes": "Random, changes regularly",
     "address_temporary": "Random, temporary",
@@ -195,6 +200,9 @@ const TEXTS = {
     "event_new": "Новое",
     "event_back": "Вернулось",
     "event_left": "Отключилось",
+    "event_here": "Уже здесь",
+    "stayed": "Здесь {duration}",
+    "older": "Показать более ранние",
     "away": "Не в сети {duration}",
     "today": "Сегодня",
     "yesterday": "Вчера",
@@ -214,6 +222,7 @@ const TEXTS = {
     "help_show_tabs": "Их можно скрыть, если вы используете плитки Network Scanner: они тоже переключают этот список.",
     "help_show_actions": "Добавляет кнопки к неизвестным устройствам. Их видят только администраторы.",
     "help_max_events": "Network Scanner хранит последние 50.",
+    "help_log_events": "Администраторы могут показать более ранние с помощью кнопки: хранятся последние 5000.",
     "help_network": "Оставьте пустым, чтобы показывать все сканируемые сети.",
     "summary_card": "Network Scanner: Плитки",
     "summary_card_about": "Количество активных и неактивных устройств и кнопка сканирования.",
@@ -251,6 +260,7 @@ const TEXTS = {
     "fact_power": "Мощность передачи",
     "fact_services": "Собственные службы",
     "fact_seen": "Последний раз",
+    "fact_signal": "Сигнал",
     "address_public": "Публичный, не меняется",
     "address_changes": "Случайный, регулярно меняется",
     "address_temporary": "Случайный, временный",
@@ -313,6 +323,9 @@ const TEXTS = {
     "event_new": "Neu",
     "event_back": "Zurück",
     "event_left": "Weg",
+    "event_here": "Schon da",
+    "stayed": "{duration} da",
+    "older": "Ältere anzeigen",
     "away": "Abwesend: {duration}",
     "today": "Heute",
     "yesterday": "Gestern",
@@ -332,6 +345,7 @@ const TEXTS = {
     "help_show_tabs": "Du kannst sie ausblenden, wenn du die Kacheln von Network Scanner verwendest. Diese schalten die Liste ebenfalls um.",
     "help_show_actions": "Fügt unbekannten Geräten Schaltflächen hinzu. Nur Administratoren sehen sie.",
     "help_max_events": "Network Scanner speichert die neuesten 50.",
+    "help_log_events": "Administratoren können mit einer Schaltfläche ältere anzeigen, bis zu den neuesten 5.000.",
     "help_network": "Leer lassen, um alle gescannten Netzwerke anzuzeigen.",
     "summary_card": "Network Scanner: Kacheln",
     "summary_card_about": "Anzahl der aktiven und inaktiven Geräte und eine Schaltfläche, um sofort zu scannen.",
@@ -369,6 +383,7 @@ const TEXTS = {
     "fact_power": "Sendeleistung",
     "fact_services": "Eigene Dienste",
     "fact_seen": "Zuletzt gesehen",
+    "fact_signal": "Signal",
     "address_public": "Öffentlich, bleibt gleich",
     "address_changes": "Zufällig, wechselt regelmäßig",
     "address_temporary": "Zufällig, vorübergehend",
@@ -1020,6 +1035,9 @@ function timeFormat(hass) {
   return [format === "system" ? undefined : language, options];
 }
 
+/** The clock part of those options, for formats that can't have the others. */
+const hours = ({ hour12, hourCycle }) => ({ ...(hour12 && { hour12 }), ...(hourCycle && { hourCycle }) });
+
 /* ---------- The tab the cards on a page share ---------- */
 
 const tab = {
@@ -1595,7 +1613,7 @@ class DevicesCard extends NetworkScannerCard {
 
 /* ---------- Activity ---------- */
 
-const EVENTS = { new: [BLUE, "event_new"], back: [GREEN, "event_back"], left: [GRAY, "event_left"] };
+const EVENTS = { new: [BLUE, "event_new"], back: [GREEN, "event_back"], left: [GRAY, "event_left"], here: [GRAY, "event_here"] };
 
 class ActivityCard extends NetworkScannerCard {
   static source = "last_activity";
@@ -1631,15 +1649,25 @@ class ActivityCard extends NetworkScannerCard {
     };
   }
 
-  update(hass, entities) {
-    const source = entities[this.constructor.source];
-    const byMac = new Map(readDevices(hass, entities).map((device) => [device.mac, device]));
-    const midnight = (date) => new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
-    const events = source
+  /** What happened, newest first. */
+  events(hass, source) {
+    return source
       .flatMap((id) => hass.states[id]?.attributes.entries || [])
       .map((entry) => ({ ...entry, at: new Date(entry.time) }))
       .sort((a, b) => b.at - a.at)
       .slice(0, Number(this._config.max_events ?? 30) || undefined);
+  }
+
+  /** What to show without any events. */
+  nothing(hass, source) {
+    return source.length ? t("nothing_yet") : this.problem(hass, []);
+  }
+
+  update(hass, entities) {
+    const source = entities[this.constructor.source];
+    const byMac = new Map(readDevices(hass, entities).map((device) => [device.mac, device]));
+    const midnight = (date) => new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+    const events = this.events(hass, source);
     const [language, clock] = timeFormat(hass);
     const today = midnight(new Date());
     const heading = (date) => {
@@ -1651,17 +1679,16 @@ class ActivityCard extends NetworkScannerCard {
       const day = midnight(event.at);
       const before = events[index - 1];
       const after = events[index + 1];
-      const { who, facts, color, what } = this.describe(event, byMac);
+      const { who, facts, color, what, more = "" } = this.describe(event, byMac);
       return (
         (!before || midnight(before.at) !== day ? `<div class="day">${esc(heading(event.at))}</div>` : "") +
         `<div class="event${!after || midnight(after.at) !== day ? " last" : ""}" style="--c:${color}"><span class="dot"></span>` +
         `<div class="line"><span class="who">${esc(who)}</span><span class="what">${esc(what)}</span>` +
         `<span class="sub">${esc(facts.filter(Boolean).join(" · "))}</span>` +
-        `<span class="sub when">${esc(event.at.toLocaleTimeString(language, clock))}</span></div></div>`
+        `<span class="sub when">${esc(event.at.toLocaleTimeString(language, clock))}</span>${more}</div></div>`
       );
     }).join("");
-    const next = html || `<div class="empty">${
-      esc(source.length ? t("nothing_yet") : this.problem(hass, []))}</div>`;
+    const next = html || `<div class="empty">${esc(this.nothing(hass, source))}</div>`;
     if (next !== this._html) this.$(".events").innerHTML = this._html = next;
   }
 
@@ -1737,6 +1764,33 @@ const shortValues = (ad) =>
     .filter(([name, value]) => !QUIET_VALUES.has(name) && !/^[0-9A-F-]{12,}$/.test(value))
     .map(([name, value]) => `${macwhoText(name)}: ${macwhoText(value)}`)
     .join(", ");
+
+/** Everything known about a device. ``more`` are rows to add, and ``end`` is HTML for the last ones. */
+function bluetoothFacts(ad, more = [], end = "") {
+  const { messages } = ad;
+  const rows = [];
+  for (const { id, name } of new Map(messages.map((m) => [m.id, m])).values()) {
+    const said = unique(messages.filter((m) => m.id === id).map((m) => {
+      const text = unique([m.type, m.message, m.status]).map(macwhoText).join(", ");
+      return text && m.confidence === "reported" ? t("likely", { text }) : text;
+    }));
+    const service = id.startsWith("service:");
+    rows.push([t(service ? "fact_service" : "fact_company", { id: id.replace("service:", "") }), [name, ...said].filter(Boolean).join(" · ")]);
+  }
+  rows.push(...valuesOf(ad).map(([name, value]) => [macwhoText(name), macwhoText(value)]));
+  rows.push([t("fact_address"), ad.address], [t("fact_address_type"), addressText(ad)]);
+  if (ad.vendor) rows.push([t("fact_from_address"), ad.vendor]);
+  if (ad.private_services.length) rows.push([t("fact_services"), ad.private_services.join(", ")]);
+  for (const [id, data] of Object.entries({ ...ad.manufacturer_data, ...ad.service_data })) rows.push([t("fact_data", { id }), data]);
+  if (ad.raw) rows.push([t("fact_raw"), ad.raw]);
+  if (ad.power !== null) rows.push([t("fact_power"), t("signal", { count: ad.power })]);
+  rows.push([t("fact_adapter"), ad.source], ...more);
+  const list = (items) => items.map(([name, value]) => `<dt>${esc(name)}</dt><dd>${esc(value || "–")}</dd>`).join("");
+  return (
+    `<dl class="mono">${list(rows)}${end}</dl>` +
+    (ad.packet.length ? `<div class="part">${esc(t("fact_packet"))}</div><dl class="mono">${list(ad.packet.map(({ name, value }) => [name, value]))}</dl>` : "")
+  );
+}
 
 const bluetoothIcon = (...texts) =>
   texts.map((text) => pick(BLUETOOTH_ICONS, text) || pick(WORD_ICONS, text)).find(Boolean) || "bluetooth";
@@ -1979,29 +2033,7 @@ class BluetoothCard extends DevicesCard {
   }
 
   facts(ad) {
-    const { messages } = ad;
-    const rows = [];
-    for (const { id, name } of new Map(messages.map((m) => [m.id, m])).values()) {
-      const said = unique(messages.filter((m) => m.id === id).map((m) => {
-        const text = unique([m.type, m.message, m.status]).map(macwhoText).join(", ");
-        return text && m.confidence === "reported" ? t("likely", { text }) : text;
-      }));
-      const service = id.startsWith("service:");
-      rows.push([t(service ? "fact_service" : "fact_company", { id: id.replace("service:", "") }), [name, ...said].filter(Boolean).join(" · ")]);
-    }
-    rows.push(...valuesOf(ad).map(([name, value]) => [macwhoText(name), macwhoText(value)]));
-    rows.push([t("fact_address"), ad.address], [t("fact_address_type"), addressText(ad)]);
-    if (ad.vendor) rows.push([t("fact_from_address"), ad.vendor]);
-    if (ad.private_services.length) rows.push([t("fact_services"), ad.private_services.join(", ")]);
-    for (const [id, data] of Object.entries({ ...ad.manufacturer_data, ...ad.service_data })) rows.push([t("fact_data", { id }), data]);
-    if (ad.raw) rows.push([t("fact_raw"), ad.raw]);
-    if (ad.power !== null) rows.push([t("fact_power"), t("signal", { count: ad.power })]);
-    rows.push([t("fact_adapter"), ad.source]);
-    const list = (items) => items.map(([name, value]) => `<dt>${esc(name)}</dt><dd>${esc(value || "–")}</dd>`).join("");
-    return (
-      `<dl class="mono">${list(rows)}<dt>${esc(t("fact_seen"))}</dt><dd data-seen="${esc(ad.address)}"></dd></dl>` +
-      (ad.packet.length ? `<div class="part">${esc(t("fact_packet"))}</div><dl class="mono">${list(ad.packet.map(({ name, value }) => [name, value]))}</dl>` : "")
-    );
+    return bluetoothFacts(ad, [], `<dt>${esc(t("fact_seen"))}</dt><dd data-seen="${esc(ad.address)}"></dd>`);
   }
 
   arrow() {
@@ -2043,7 +2075,7 @@ class BluetoothCard extends DevicesCard {
       `<div class="device" data-mac="${esc(mac)}" style="--c:${deviceColor({ vendor: companies[0], name: title })}"><div class="top">` +
       `<div class="pic">${icon(symbol)}</div>` +
       `<div class="info"><span class="name">${esc(title)}</span>` +
-      (single ? "" : `<span class="pill">${count}</span>`) +
+      (single || !count ? "" : `<span class="pill">${count}</span>`) +
       (isNew ? `<span class="pill new">${esc(t("new_badge"))}</span>` : "") +
       (followed && deviceType(followed) ? `<span class="pill">${esc(deviceType(followed))}</span>` : "") +
       lines.filter((line) => line && line !== title).map((line) => `<div class="sub">${esc(line)}</div>`).join("") +
@@ -2087,20 +2119,170 @@ class BluetoothCard extends DevicesCard {
   }
 }
 
+const LOG_EVERY = 60000; // the integration adds to the log every minute
+const OLDER = 50; // how many more events the button shows
+
+/**
+ * Administrators see the log: every address that came or went, with its
+ * details. Others, or if the log is off, see the activity from the sensor.
+ */
 class BluetoothActivityCard extends ActivityCard {
   static source = "bluetooth_activity";
+  static css = `${ActivityCard.css}
+    .bar { padding: 8px 16px; }
+    input { width: 100%; box-sizing: border-box; font: inherit; font-size: 14px; padding: 7px 12px;
+      color: var(--primary-text-color); background: color-mix(in srgb, var(--primary-text-color) 6%, transparent);
+      border: 1px solid transparent; border-radius: 10px; }
+    input::placeholder { color: var(--secondary-text-color); }
+    details { grid-column: 1 / -1; min-width: 0; }
+    summary { cursor: pointer; list-style: none; border-radius: 6px; width: fit-content; }
+    summary::-webkit-details-marker { display: none; }
+    .arrow { font-size: 11px; color: var(--secondary-text-color); }
+    .arrow::before { content: attr(data-show) " ▾"; }
+    details[open] > summary .arrow::before { content: attr(data-hide) " ▴"; }
+    dl { display: grid; grid-template-columns: minmax(60px, 35%) minmax(0, 1fr); gap: 3px 14px; margin: 7px 0 0; }
+    dt { color: var(--secondary-text-color); overflow-wrap: anywhere; }
+    dd { margin: 0; overflow-wrap: anywhere; }
+    .part { margin-top: 10px; font-size: 13px; }
+    .older { display: block; margin: 0 auto; padding: 4px 12px 14px; color: var(--primary-color); font-size: 13px; font-weight: 500; }
+    [hidden] { display: none !important; }
+  `;
+
+  layout() {
+    this._open = this._open || new Set();
+    // The entries from the log, or undefined to show the sensor's.
+    this._log = undefined;
+    this._more = false;
+    this._search = "";
+    return super.layout()
+      .replace('<div class="list"', `<div class="bar" hidden><input type="search" maxlength="100" placeholder="${esc(t("search"))}" aria-label="${esc(t("search_devices"))}"></div><div class="list"`)
+      .replace('<div class="events"></div>', `<div class="events"></div><button class="older" hidden>${esc(t("older"))}</button>`);
+  }
+
+  connectEvents(root) {
+    root.querySelector(".older").addEventListener("click", () => this.ask(true));
+    root.querySelector(".bar input").addEventListener("input", (event) => {
+      this._search = event.target.value.trim();
+      clearTimeout(this._typing);
+      this._typing = setTimeout(() => this.ask(), 300);
+    });
+    // "toggle" doesn't bubble, so catch it on the way down.
+    root.querySelector(".events").addEventListener("toggle", (event) => {
+      const { key } = event.target.dataset;
+      if (!event.target.isConnected || event.target.open === this._open.has(key)) return;
+      if (event.target.open) this._open.add(key);
+      else this._open.delete(key);
+      this.render();
+    }, true);
+  }
+
+  setConfig(config) {
+    super.setConfig(config);
+    if (this.isConnected) this.ask();
+  }
+
+  connectedCallback() {
+    super.connectedCallback();
+    this._ask = setInterval(() => { if (!document.hidden) this.ask(); }, LOG_EVERY);
+    this.ask();
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    clearInterval(this._ask);
+    clearTimeout(this._typing);
+  }
+
+  set hass(hass) {
+    const first = !this._hass;
+    super.hass = hass;
+    if (first && this.isConnected) this.ask();
+  }
+
+  /** Get the newest part of the log, or the part after what is shown. */
+  async ask(older = false) {
+    if (!this._hass?.user?.is_admin || !this._config) return;
+    // Only the answer to the newest question counts.
+    const asked = (this._asked = (this._asked || 0) + 1);
+    const search = this._search;
+    const last = older && this._log?.at(-1);
+    try {
+      const { on, entries, more } = await this._hass.callWS({
+        type: "network_scanner/bluetooth/log", search,
+        ...(last ? { limit: OLDER, before: last.id } : { limit: Math.min(200, Number(this._config.max_events ?? 30) || 200) }),
+      });
+      if (asked !== this._asked) return;
+      const shown = search === this._searched ? this._log || [] : [];
+      if (last) {
+        this._log = [...shown, ...entries];
+        this._more = more;
+      } else {
+        // Keep the older ones that were added with the button.
+        const from = entries.at(-1)?.id;
+        const rest = shown.some((entry) => entry.id === from) ? shown.filter((entry) => entry.id < from) : [];
+        this._log = on ? [...entries, ...rest] : undefined;
+        if (!rest.length) this._more = more;
+      }
+      this._searched = search;
+    } catch (err) {
+      if (asked !== this._asked) return;
+      // Without an answer, keep what is shown: the sensor's activity at first.
+    }
+    this.render();
+  }
+
+  events(hass, source) {
+    if (!this._log) return super.events(hass, source);
+    return this._log.map(({ device, ...entry }) => ({
+      ...entry, device, at: new Date(entry.time * 1000), mac: device.address, own_name: device.name,
+      types: device.types, likely: device.likely, services: device.services.join(", "),
+      vendor: device.companies.join(", ") || device.numbers.join(", ") || device.vendor,
+    }));
+  }
+
+  nothing(hass, source) {
+    return this._log && this._searched ? t("bluetooth_no_match") : super.nothing(hass, source);
+  }
+
+  update(hass, entities) {
+    const focused = this.shadowRoot.activeElement?.closest("details")?.dataset.key;
+    super.update(hass, entities);
+    this.$(".bar").hidden = !this._log || this._config.show_search === false;
+    this.$(".older").hidden = !this._log || !this._more;
+    if (focused && !this.shadowRoot.activeElement) {
+      this.$(`details[data-key="${CSS.escape(focused)}"] summary`)?.focus();
+    }
+  }
+
+  /** What the log says about a device, below its event. */
+  more({ id, device }) {
+    if (!device) return "";
+    const open = this._open.has(String(id));
+    const [language, clock] = timeFormat(this._hass);
+    const rows = [[t("fact_signal"), t("signal", { count: device.signal })]];
+    if (device.heard) {
+      rows.push([t("fact_seen"), new Date(device.heard * 1000).toLocaleString(language, { dateStyle: "medium", timeStyle: "medium", ...hours(clock) })]);
+    }
+    return `<details data-key="${id}"${open ? " open" : ""}><summary><span class="arrow" data-show="${esc(t("show"))}" data-hide="${esc(t("hide"))}"></span></summary>` +
+      `${open ? bluetoothFacts(device, rows) : ""}</details>`;
+  }
 
   describe(event) {
     const known = event.name && !isUnknown(event) ? event.name : "";
     // A count is about a kind, whose name is what the devices call themselves.
     const own = event.event === "count" ? "" : event.own_name;
-    const company = event.vendor || event.services || event.mac;
+    const company = companyText(event.vendor) || event.services || event.mac;
     const who = known || kindTitle(own, event, company);
     const [color, what] = EVENTS[event.event] || [event.to > event.from ? BLUE : GRAY];
     return {
       who, color,
       what: event.event === "count" ? `${event.from} → ${event.to}` : what ? t(what) : event.event,
-      facts: unique([event.away ? t("away", { duration: duration(event.away) }) : "", typeText(event), event.vendor]).filter((fact) => fact !== who),
+      facts: unique([
+        event.away ? t("away", { duration: duration(event.away) }) : "",
+        event.stayed >= 60 ? t("stayed", { duration: duration(event.stayed) }) : "",
+        known ? event.own_name : "", typeText(event), companyText(event.vendor), event.device?.address,
+      ]).filter((fact) => fact !== who),
+      more: this.more(event),
     };
   }
 
@@ -2110,8 +2292,12 @@ class BluetoothActivityCard extends ActivityCard {
 
   static getStubConfig() { useLanguage(); return { title: t("bluetooth_activity") }; }
   static getConfigForm() {
-    const { schema, ...rest } = super.getConfigForm();
-    return { schema: schema.filter((field) => field !== NETWORK), ...rest };
+    const { schema, computeHelper, ...rest } = super.getConfigForm();
+    return {
+      ...rest,
+      schema: [...schema.filter((field) => field !== NETWORK), { name: "show_search", default: true, selector: { boolean: {} } }],
+      computeHelper: (field) => (field.name === "max_events" ? t("help_log_events") : computeHelper(field)),
+    };
   }
 }
 

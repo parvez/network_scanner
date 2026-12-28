@@ -95,12 +95,14 @@
         "description": "Verfolge die Bluetooth-Geräte in der Nähe über längere Zeit. Geräte mit fester Adresse werden einzeln verfolgt, wie die in deinem Netzwerk. Handys, AirTags und andere wechseln ihre Adresse regelmäßig und werden deshalb nur je Art gezählt.",
         "data": {
           "bluetooth_tracking": "Bluetooth-Geräte verfolgen",
+          "bluetooth_log": "Details zu jedem Gerät speichern",
           "bluetooth_devices": "Bekannte Bluetooth-Geräte",
           "bluetooth_ignored": "Ignorierte Bluetooth-Geräte",
           "bluetooth_kinds": "Zählsensoren"
         },
         "data_description": {
           "bluetooth_tracking": "Merkt sich für die Bluetooth-Karten und -Sensoren, welche Geräte in der Nähe waren. Alle Benutzer deines Home Assistant können sie sehen. Beim Ausschalten werden die Sensoren und die Bluetooth-Anwesenheits-Tracker entfernt.",
+          "bluetooth_log": "Speichert die neuesten 5.000 Ereignisse, bei denen eine Bluetooth-Adresse kam oder ging, mit allem, was über das Gerät bekannt ist, auch bei Handys und anderen Geräten, die nur vorbeikommen. Die Bluetooth-Aktivitätskarte zeigt sie Administratoren. Beim Ausschalten werden sie gelöscht.",
           "bluetooth_devices": "Ein Gerät pro Zeile im Format `MAC;Name;Typ`. Wenn du ein Gerät auf der Bluetooth-Karte benennst, wird es hier hinzugefügt. Jedes erhält einen Anwesenheits-Tracker, sofern diese nicht in den Einstellungen ausgeschaltet sind.",
           "bluetooth_ignored": "Geräte, die in den Bluetooth-Listen und -Aktivitäten ausgeblendet werden. Eine MAC-Adresse pro Zeile, optional gefolgt von `;` und einer Notiz.",
           "bluetooth_kinds": "Jede ausgewählte Art erhält einen Sensor mit der Anzahl der Geräte in der Nähe, für Automationen. Arten erscheinen hier, sobald sie bei der Verfolgung empfangen wurden."
