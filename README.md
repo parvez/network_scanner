@@ -67,7 +67,7 @@ Edit a dashboard, choose **Add card** and search for `Network Scanner`. If you s
 | **Devices** | Every device with an icon, status, 24-hour history and services, in active and inactive tabs with search. **Name it** and **Ignore** buttons on unknown devices. |
 | **Activity** | A timeline of new, returning and departed devices. |
 | **Bluetooth** | Bluetooth devices nearby, live, and earlier ones, with what they are, their signal and their battery or readings if they send them. [What it needs](https://github.com/parvez/network_scanner/blob/main/docs/cards.md#bluetooth) |
-| **Bluetooth Activity** | A timeline of Bluetooth devices that came and went. |
+| **Bluetooth Activity** | A timeline of Bluetooth devices that came and went. Administrators also get the saved details of each one. |
 
 They follow your theme and fit on a phone:
 
@@ -130,7 +130,7 @@ Optional:
 
 ## Privacy
 
-Scanning happens on your own network, and the results stay in Home Assistant. The Bluetooth card shows what Home Assistant already receives, and [Bluetooth tracking](https://github.com/parvez/network_scanner/blob/main/docs/bluetooth.md) saves which devices were nearby. You can turn that off. Phone alerts are sent through the Home Assistant app. The diagnostics download leaves out names and MAC addresses, but includes IP addresses and vendors.
+Scanning happens on your own network, and the results stay in Home Assistant. The Bluetooth card shows what Home Assistant already receives, and [Bluetooth tracking](https://github.com/parvez/network_scanner/blob/main/docs/bluetooth.md) saves which devices were nearby and what they sent. You can turn that off. Phone alerts are sent through the Home Assistant app. The diagnostics download leaves out names and MAC addresses, but includes IP addresses and vendors.
 
 ## Contributing
 

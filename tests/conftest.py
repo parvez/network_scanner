@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Generator
 from dataclasses import dataclass, field
+from pathlib import Path
 import threading
 from typing import Any
 from unittest.mock import patch
@@ -90,6 +91,16 @@ class FakeNmap:
     scans: list[tuple[str, str, int]] = field(default_factory=list)
     # nmap's XML output for the next scans; response times are read from it.
     xml: bytes = b""
+
+
+@pytest.fixture(autouse=True)
+def bluetooth_log_folder(tmp_path: Path) -> Generator[None]:
+    """Keep the Bluetooth logs out of the test package's configuration folder."""
+    with patch(
+        "custom_components.network_scanner.bluetooth_log.STORAGE_DIR",
+        str(tmp_path / "bluetooth_log"),
+    ):
+        yield
 
 
 @pytest.fixture(autouse=True)

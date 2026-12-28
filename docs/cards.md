@@ -10,9 +10,9 @@ The cards find Network Scanner's sensors by themselves, even if you've renamed t
 | `max_height` | All but Tiles | Height in pixels after which the list scrolls. `0` for no limit. The default is 600, and 400 for the activity cards. |
 | `default_tab` | Devices, Bluetooth | `active` (the default) or `inactive`. |
 | `show_tabs` | Devices | `false` to hide the tabs. |
-| `show_search` | Devices, Bluetooth | `false` to hide the search box. |
+| `show_search` | Devices, Bluetooth, Bluetooth Activity | `false` to hide the search box. |
 | `show_actions` | Devices, Bluetooth | `false` to hide **Name it** and **Ignore** on unknown devices. Only administrators see them. |
-| `max_events` | Activity, Bluetooth Activity | How many events to show, up to 50. The default is 30. |
+| `max_events` | Activity, Bluetooth Activity | How many events to show, up to 50. The default is 30. On the Bluetooth Activity card, administrators can show older ones with a button. |
 | `group` | Bluetooth | `false` to give every device a row of its own. |
 | `min_signal` | Bluetooth | The weakest signal to show, such as `-85`. Devices farther away are left out. |
 | `network` | Tiles, Devices, Activity | The device ID of one Network Scanner entry, if you scan several networks. Easiest to pick in the form. |

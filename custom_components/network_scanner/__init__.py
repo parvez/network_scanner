@@ -19,6 +19,7 @@ from homeassistant.helpers.typing import ConfigType
 
 from .alerts import async_listen_for_new_devices
 from .bluetooth import async_setup_bluetooth
+from .bluetooth_log import BluetoothLog, async_remove_log, async_setup_log
 from .bluetooth_tracking import (
     BluetoothTracking,
     async_remove_tracking,
@@ -28,10 +29,12 @@ from .cards import async_setup_cards
 from .const import (
     CONF_BLUETOOTH_DEVICES,
     CONF_BLUETOOTH_IGNORED,
+    CONF_BLUETOOTH_LOG,
     CONF_DEVICES,
     CONF_EXTRA_ARGUMENTS,
     CONF_IGNORED_DEVICES,
     CONF_IP_RANGE,
+    DEFAULT_BLUETOOTH_LOG,
     DEFAULT_OPTIONS,
     DOMAIN,
 )
@@ -71,6 +74,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     async_setup_services(hass)
     async_setup_reply_listener(hass)
     async_setup_bluetooth(hass)
+    async_setup_log(hass)
     await async_setup_cards(hass)
     return True
 
@@ -130,12 +134,16 @@ async def async_setup_entry(
     # Know Home Assistant's own machine before the first scan finishes, so it
     # isn't offered to name in the meantime.
     await coordinator.async_update_own_addresses()
+    keep_log = entry.options.get(CONF_BLUETOOTH_LOG, DEFAULT_BLUETOOTH_LOG)
+    if not keep_log:
+        await async_remove_log(hass, entry.entry_id)
     if tracks_bluetooth(hass, entry):
         tracking = BluetoothTracking(
             hass,
             entry.entry_id,
             parse_device_list(entry.options.get(CONF_BLUETOOTH_DEVICES, ""))[0],
             parse_ignored_list(entry.options.get(CONF_BLUETOOTH_IGNORED, ""))[0],
+            BluetoothLog(hass, entry.entry_id) if keep_log else None,
         )
         await tracking.async_load()
         coordinator.bluetooth = tracking
@@ -180,6 +188,7 @@ async def async_remove_entry(
     ir.async_delete_issue(hass, DOMAIN, missing_mac_issue_id(entry.entry_id))
     await async_remove_memory(hass, entry.entry_id)
     await async_remove_tracking(hass, entry.entry_id)
+    await async_remove_log(hass, entry.entry_id)
 
 
 async def async_migrate_entry(
