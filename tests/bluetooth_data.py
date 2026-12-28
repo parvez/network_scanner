@@ -95,6 +95,10 @@ def heard(
             side_effect=lambda hass, connectable: list(infos),
         ),
         patch(
+            "homeassistant.components.bluetooth.async_scanner_devices_by_address",
+            return_value=[],
+        ),
+        patch(
             "homeassistant.components.bluetooth.async_scanner_count",
             return_value=scanners,
         ),

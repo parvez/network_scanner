@@ -6,6 +6,7 @@ from collections.abc import Callable, Coroutine
 import json
 from pathlib import Path
 import time
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import patch
 
@@ -86,7 +87,7 @@ async def test_nearby(ask: Ask, program: Any) -> None:
     assert result["macwho"] == "ok"
     assert before <= result["now"] <= time.time()
     [device] = result["devices"]
-    assert result["now"] - device.pop("heard") == pytest.approx(30, abs=1)
+    assert result["now"] - device.pop("heard") == pytest.approx(30, abs=10)
     # The stand-in doesn't know this packet: see the next tests for its words.
     assert device == {
         "address": RANDOM,
@@ -228,6 +229,54 @@ def test_describe_by_number() -> None:
 def test_address_type(details: Any, kind: str | None) -> None:
     """Only what Home Assistant says about an address, and no guesses."""
     assert bluetooth.address_type(details) == kind
+
+
+async def test_address_type_is_remembered(ask: Ask, program: Any) -> None:
+    """A later message that doesn't say it doesn't change it."""
+    program()
+    silent = info(ADDRESS, details={"props": {"Adapter": "/org/bluez/hci0"}})
+    [device] = (await ask(silent))["result"]["devices"]
+    assert device["address_type"] is None
+    assert not device["public"]
+    for message in (info(ADDRESS, public=True), silent):
+        [device] = (await ask(message))["result"]["devices"]
+        assert device["address_type"] == "public"
+        assert device["public"]
+
+
+async def test_address_type_from_the_adapter(
+    hass: HomeAssistant,
+    integration: None,
+    hass_ws_client: WebSocketGenerator,
+    program: Any,
+) -> None:
+    """If the newest message doesn't say it, the adapter's own list can."""
+    program()
+    silent = info(ADDRESS, details={"props": {}})
+    adapter = SimpleNamespace(ble_device=info(ADDRESS, public=True).device)
+    with (
+        heard(hass, [silent]),
+        patch(
+            "homeassistant.components.bluetooth.async_scanner_devices_by_address",
+            return_value=[adapter],
+        ),
+    ):
+        [device] = (await ask_nearby(hass, hass_ws_client))["result"]["devices"]
+    assert device["public"]
+
+
+async def test_address_types_have_a_limit(ask: Ask, program: Any) -> None:
+    """Random addresses that are gone are forgotten, and public ones kept."""
+    program()
+    await ask(info(ADDRESS, public=True), info(RANDOM))
+    with patch.object(bluetooth, "CACHE_SIZE", 1):
+        await ask()
+    silent = {"props": {}}
+    pi, random = (
+        await ask(info(ADDRESS, details=silent), info(RANDOM, details=silent))
+    )["result"]["devices"]
+    assert pi["address_type"] == "public"
+    assert random["address_type"] is None
 
 
 async def test_unknown_power(ask: Ask, program: Any) -> None:

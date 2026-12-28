@@ -20,7 +20,7 @@ from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from .bluetooth import async_nearby, is_listening
+from .bluetooth import async_nearby, async_remember_public, is_listening
 from .const import (
     CONF_BLUETOOTH_TRACKING,
     DOMAIN,
@@ -174,6 +174,7 @@ class BluetoothTracking:
             self._kinds = dict(data["kinds"])
             self._activity = list(data["activity"])
             self._seeded = True
+            async_remember_public(self._hass, self._devices)
 
     @callback
     def async_start(self) -> None:
@@ -306,6 +307,12 @@ class BluetoothTracking:
                 key = device["group"]
                 counts[key] = counts.get(key, 0) + 1
                 likely[key] = device["likely"]
+        # A device can be counted before its address is known to be public. Then
+        # it's followed, and none of its kind has left.
+        for device in nearby:
+            if device["public"] and device["group"] not in counts:
+                self._kinds.pop(device["group"], None)
+                self._differs_since.pop(device["group"], None)
         for key in counts.keys() | self._kinds.keys():
             count = counts.get(key, 0)
             kind = self._kinds.setdefault(

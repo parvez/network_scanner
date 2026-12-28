@@ -54,6 +54,8 @@ class _State:
     known: dict[str, dict[str, tuple[float, list[dict[str, Any]]]]] = field(
         default_factory=dict
     )
+    # What kind of address each device has. It never changes.
+    types: dict[str, str] = field(default_factory=dict)
     result: dict[str, Any] | None = None
     result_at: float = 0
 
@@ -92,6 +94,35 @@ def address_type(details: Any) -> str | None:
         kind = props.get("AddressType")
         return kind if kind in ("public", "random") else None
     return {0: "public", 1: "random"}.get(details.get("address_type"))
+
+
+def _address_type(
+    hass: HomeAssistant, state: _State, info: BluetoothServiceInfoBleak
+) -> str | None:
+    """Return what kind of address a device has, from any of its messages.
+
+    Home Assistant can hear a message from an adapter in two ways, and only one
+    of them says it. So look at what the adapters have too, and remember it.
+    """
+    kind = address_type(getattr(info.device, "details", None))
+    if kind is None and info.address not in state.types:
+        from homeassistant.components import bluetooth
+
+        for found in bluetooth.async_scanner_devices_by_address(
+            hass, info.address, connectable=False
+        ):
+            kind = kind or address_type(getattr(found.ble_device, "details", None))
+    if kind is not None:
+        state.types[info.address] = kind
+    return state.types.get(info.address)
+
+
+@callback
+def async_remember_public(hass: HomeAssistant, addresses: Iterable[str]) -> None:
+    """Remember public addresses from before a restart."""
+    state = hass.data.setdefault(_STATE, _State())
+    for address in addresses:
+        state.types.setdefault(address, "public")
 
 
 def _short_id(uuid: str) -> str | None:
@@ -251,6 +282,12 @@ async def async_nearby(hass: HomeAssistant) -> dict[str, Any]:
             now,
         )
         state.known = {address: state.known.get(address, {}) for address in packets}
+        if len(state.types) > CACHE_SIZE:
+            state.types = {
+                address: kind
+                for address, kind in state.types.items()
+                if kind == "public" or address in packets
+            }
         # Home Assistant counts from when the machine started.
         clock = time.time() - time.monotonic()
         devices = []
@@ -264,7 +301,7 @@ async def async_nearby(hass: HomeAssistant) -> dict[str, Any]:
                 now,
             )
             raw = getattr(info, "raw", None)
-            kind = address_type(getattr(info.device, "details", None))
+            kind = _address_type(hass, state, info)
             devices.append(
                 {
                     "address": address,
