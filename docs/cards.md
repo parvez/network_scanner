@@ -49,7 +49,7 @@ min_signal: -85
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/parvez/network_scanner/main/docs/images/bluetooth-light.png">
-  <img alt="The Bluetooth card: Apple devices, a group of three AirTags opened to show which are near their owner, a Samsung home appliance, a fitness machine, a Find My accessory and a Tile" src="https://raw.githubusercontent.com/parvez/network_scanner/main/docs/images/bluetooth.png" width="460">
+  <img alt="The Bluetooth card: a named desk light, a greenhouse sensor opened to show its battery, temperature, humidity and address, and a group of three AirTags" src="https://raw.githubusercontent.com/parvez/network_scanner/main/docs/images/bluetooth.png" width="460">
 </picture>
 
 The card lists the Bluetooth devices around you with their type, company and signal. Some also say how they are doing, such as an AirTag that is near its owner. Home Assistant receives these messages all the time, so there is no scan to wait for.
@@ -77,10 +77,12 @@ Good to know:
 
 ## Naming and ignoring devices from the card
 
-Unknown devices on the Devices card have two buttons, for administrators:
+Unknown devices on the Devices card, and those with a fixed address on the Bluetooth card, have two buttons for administrators:
 
 - **Name it** adds the device to **Known devices** under the name you type. It then gets a [presence tracker](devices.md#presence-entities), unless you've turned those off.
 - **Ignore** hides the device from the lists, alerts and activity. To undo it, delete its line under **Configure > Settings > Ignored devices**.
+
+Bluetooth devices have [lists of their own](bluetooth.md#on-the-card), under **Configure > Bluetooth**.
 
 ## Languages
 
@@ -89,6 +91,6 @@ The cards use the language in your Home Assistant profile: English, German or Ru
 To add a language, translate two places:
 
 - `custom_components/network_scanner/translations/en.json`, saved under the language's code, such as `fr.json`.
-- The `TEXTS` block at the top of `custom_components/network_scanner/www/network-scanner-cards.js`. Names of services, in `SERVICE_NAMES` below it, and types and statuses of Bluetooth devices, in `MACWHO_TEXTS`, are optional.
+- The `TEXTS` block at the top of `custom_components/network_scanner/www/network-scanner-cards.js`. Names of services, in `SERVICE_NAMES` below it, and what macwho says about Bluetooth devices, in `MACWHO_TEXTS`, are optional.
 
 To design your own cards instead, see [Make your own cards](custom-cards.md).

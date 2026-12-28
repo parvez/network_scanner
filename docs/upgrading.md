@@ -4,11 +4,14 @@ What changed in each version. You can update straight to the newest one.
 
 ## Upgrading to 3.10
 
-Nothing needs changing. If Home Assistant has Bluetooth, [Bluetooth tracking](bluetooth.md) is new and on. It saves the devices around you, and every user can see them. [Turn it off](bluetooth.md#turning-it-off) if you don't want that. After updating, restart Home Assistant and refresh the page without the cache.
+Nothing needs changing. After updating, restart Home Assistant and refresh the page without the cache.
 
-## Upgrading to 3.9
+- **Bluetooth is new.** If Home Assistant has Bluetooth, there are two new cards, [Bluetooth and Bluetooth Activity](bluetooth.md). Install [macwho](configuration.md#vendor-names-from-macwho) 0.7.0 or later to see what the devices are.
+- **Bluetooth tracking is on.** It saves the devices around you, and every user of your Home Assistant can see them. [Turn it off](bluetooth.md#turning-it-off) if you don't want that.
+- **German is new**, next to English and Russian.
+- **The newer macwho is used** if there is one on the `PATH` and one in the configuration folder.
 
-Nothing needs changing. If Home Assistant has Bluetooth, there is a new [Bluetooth card](cards.md#bluetooth). It needs [macwho](configuration.md#vendor-names-from-macwho) 0.6.0 or later to say what the devices are. After updating, restart Home Assistant and refresh the page without the cache.
+There was no 3.9.
 
 ## Upgrading to 3.8
 

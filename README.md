@@ -1,6 +1,6 @@
 # Network Scanner for Home Assistant
 
-**See everything on your network, know when something new joins, and use it all in your automations.**
+**See everything on your network and the Bluetooth devices around you, know when something new joins, and use it all in your automations.**
 
 [![Release](https://img.shields.io/github/v/release/parvez/network_scanner?label=release)](https://github.com/parvez/network_scanner/releases/latest)
 [![Tests](https://img.shields.io/github/actions/workflow/status/parvez/network_scanner/tests.yaml?branch=main&label=tests)](https://github.com/parvez/network_scanner/actions/workflows/tests.yaml)
@@ -17,6 +17,7 @@
 - **Nothing extra to run.** No add-on, no account, no cloud. It scans from Home Assistant itself.
 - **Set up in the UI.** Your network is suggested for you, and the first scan starts right away.
 - **Dashboard cards included.** Pick them from **Add card**. No YAML and no other downloads.
+- **In your language.** English, German and Russian.
 
 [**Install it**](#installation) · [What you get](#what-you-get) · [Documentation](#documentation)
 
@@ -32,9 +33,13 @@ Not just an IP address. Network Scanner also shows the vendor, response time, la
 
 ### 📶 See the Bluetooth devices around you
 
-AirTags and other trackers, headphones, TVs, fitness machines: a live list of what is nearby, what it is and who makes it. Needs Bluetooth in Home Assistant, and [macwho](https://github.com/parvez/network_scanner/blob/main/docs/configuration.md#vendor-names-from-macwho) for the names. [The Bluetooth card](https://github.com/parvez/network_scanner/blob/main/docs/cards.md#bluetooth)
+AirTags and other trackers, headphones, TVs, sensors, fitness machines: see what is nearby, what it is and who makes it.
 
-It also remembers what was there earlier. Name devices, and use them for presence and automations. [Bluetooth tracking](https://github.com/parvez/network_scanner/blob/main/docs/bluetooth.md)
+- **More than a name.** Whether an AirTag is near its owner, how full its battery is, and the temperature or humidity of a [BTHome](https://bthome.io) sensor.
+- **It remembers.** See what was there earlier, and what came and went.
+- **Ready for automations.** Name a device to get a home or away tracker, or count kinds, such as how many AirTags are nearby.
+
+It uses the Bluetooth that Home Assistant already has, and it's on by itself. For the names it needs [macwho](https://github.com/parvez/network_scanner/blob/main/docs/configuration.md#vendor-names-from-macwho), a free program. [How it works](https://github.com/parvez/network_scanner/blob/main/docs/bluetooth.md)
 
 ### 🏠 Use it for presence
 
@@ -61,25 +66,18 @@ Edit a dashboard, choose **Add card** and search for `Network Scanner`. If you s
 | **Tiles** | Active and inactive counts, and a button to scan now. Tap a count to switch the Devices card. |
 | **Devices** | Every device with an icon, status, 24-hour history and services, in active and inactive tabs with search. **Name it** and **Ignore** buttons on unknown devices. |
 | **Activity** | A timeline of new, returning and departed devices. |
-| **Bluetooth** | Bluetooth devices nearby, live, and earlier ones: AirTags, trackers, headphones, TVs and more. Only if Home Assistant has Bluetooth. [What it needs](https://github.com/parvez/network_scanner/blob/main/docs/cards.md#bluetooth) |
-| **Bluetooth Activity** | A timeline of Bluetooth devices that came and went. Needs [Bluetooth tracking](https://github.com/parvez/network_scanner/blob/main/docs/bluetooth.md). |
+| **Bluetooth** | Bluetooth devices nearby, live, and earlier ones, with what they are, their signal and their battery or readings if they send them. [What it needs](https://github.com/parvez/network_scanner/blob/main/docs/cards.md#bluetooth) |
+| **Bluetooth Activity** | A timeline of Bluetooth devices that came and went. |
 
 They follow your theme and fit on a phone:
 
 <img alt="The cards on a phone: tiles and devices on the left, the activity timeline on the right" src="https://raw.githubusercontent.com/parvez/network_scanner/main/docs/images/phone.png" width="560">
 
-The Bluetooth card:
-
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/parvez/network_scanner/main/docs/images/bluetooth-light.png">
-  <img alt="The Bluetooth card: Apple devices, a group of three AirTags opened to show which are near their owner, a Samsung home appliance, a fitness machine, a Find My accessory and a Tile" src="https://raw.githubusercontent.com/parvez/network_scanner/main/docs/images/bluetooth.png" width="460">
-</picture>
-
-It remembers what was there, and has an activity card of its own:
+The Bluetooth cards:
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/parvez/network_scanner/main/docs/images/bluetooth-tracking-light.png">
-  <img alt="Two cards with Bluetooth tracking on. Bluetooth has an Active and an Inactive tab, devices with a 24-hour bar, and counts such as three AirTags. Bluetooth activity shows a light that left and came back, and AirTags going from 2 to 3" src="https://raw.githubusercontent.com/parvez/network_scanner/main/docs/images/bluetooth-tracking.png" width="760">
+  <img alt="Two Bluetooth cards. The first lists a named desk light, a greenhouse sensor with its battery, temperature and humidity, and three AirTags with their battery levels. The second is a timeline of devices that came and went, with AirTags going from 2 to 3" src="https://raw.githubusercontent.com/parvez/network_scanner/main/docs/images/bluetooth-tracking.png" width="760">
 </picture>
 
 [Card options](https://github.com/parvez/network_scanner/blob/main/docs/cards.md) · [Make your own cards](https://github.com/parvez/network_scanner/blob/main/docs/custom-cards.md)
@@ -112,7 +110,10 @@ Copy `custom_components/network_scanner` into the `custom_components` folder of 
 
 <a name="vendor-names-from-macwho"></a>
 
-Optional: [macwho](https://github.com/parvez/network_scanner/blob/main/docs/configuration.md#vendor-names-from-macwho), for more up-to-date vendor names, and to name Bluetooth devices.
+Optional:
+
+- [macwho](https://github.com/parvez/network_scanner/blob/main/docs/configuration.md#vendor-names-from-macwho), a small program that says what Bluetooth devices are and gives more up-to-date vendor names. Get 0.7.0 or later for battery levels and sensor readings.
+- A Bluetooth adapter or proxy in Home Assistant, for the Bluetooth cards.
 
 ## Documentation
 
@@ -120,12 +121,12 @@ Optional: [macwho](https://github.com/parvez/network_scanner/blob/main/docs/conf
 |---|---|
 | [Configuration](https://github.com/parvez/network_scanner/blob/main/docs/configuration.md) | Networks, naming devices, settings, ignoring and forgetting |
 | [Devices, services and presence](https://github.com/parvez/network_scanner/blob/main/docs/devices.md) | Entities, every device field, services, trackers, activity |
-| [Bluetooth tracking](https://github.com/parvez/network_scanner/blob/main/docs/bluetooth.md) | Following Bluetooth devices over time, naming and counting them |
+| [Bluetooth tracking](https://github.com/parvez/network_scanner/blob/main/docs/bluetooth.md) | What it follows and counts, naming, sensors and trackers, turning it off |
 | [Alerts, events and actions](https://github.com/parvez/network_scanner/blob/main/docs/alerts.md) | Phone alerts, events, and automation examples |
 | [Dashboard card options](https://github.com/parvez/network_scanner/blob/main/docs/cards.md) | Settings for the included cards, and YAML |
 | [Make your own cards](https://github.com/parvez/network_scanner/blob/main/docs/custom-cards.md) | Markdown and Flex Table examples to copy |
 | [Upgrading](https://github.com/parvez/network_scanner/blob/main/docs/upgrading.md) | What changed in each version. From 1.x, [read this first](https://github.com/parvez/network_scanner/blob/main/docs/upgrading.md#upgrading-to-20) |
-| [Troubleshooting](https://github.com/parvez/network_scanner/blob/main/docs/troubleshooting.md) | Missing devices, no alerts, slow scans |
+| [Troubleshooting](https://github.com/parvez/network_scanner/blob/main/docs/troubleshooting.md) | Missing devices, no alerts, slow scans, unknown Bluetooth devices |
 
 ## Privacy
 
