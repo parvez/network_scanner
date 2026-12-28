@@ -1289,7 +1289,7 @@ class DevicesCard extends NetworkScannerCard {
     .service summary { font-size: 11px; color: var(--secondary-text-color); }
     .head { display: flex; align-items: center; gap: 7px; font-weight: 600; font-size: 13px; }
     .head a { margin-left: auto; color: var(--primary-color); text-decoration: none; font-weight: 500; font-size: 12px; white-space: nowrap; }
-    dl { display: grid; grid-template-columns: minmax(70px, max-content) minmax(0, 1fr); gap: 3px 14px; margin: 7px 0 0;
+    dl { display: grid; grid-template-columns: fit-content(40%) minmax(0, 1fr); gap: 3px 14px; margin: 7px 0 0;
       max-height: 260px; overflow: auto; }
     dt { color: var(--secondary-text-color); overflow-wrap: anywhere; }
     dd { margin: 0; overflow-wrap: anywhere; }
