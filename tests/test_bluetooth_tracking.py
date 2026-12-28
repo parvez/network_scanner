@@ -19,6 +19,7 @@ from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
+from custom_components.network_scanner.bluetooth import _STATE, async_nearby
 from custom_components.network_scanner.bluetooth_tracking import (
     MAX_KINDS,
     BluetoothTracking,
@@ -206,6 +207,30 @@ def test_replaced_address_counts_once(clock: Clock) -> None:
     assert clock.tracking.count(AIRTAG_KEY) == 2
     clock.run(1, {**first, "heard": old}, second)
     assert clock.tracking.count(AIRTAG_KEY) == 1
+
+
+def test_counted_before_it_is_followed(clock: Clock) -> None:
+    """A device whose address turns out to be public is in one place only."""
+    clock.run(15, device(public=False))
+    assert len(clock.tracking.kinds) == 1
+    clock.run(15, device())
+    assert clock.tracking.kinds == []
+    assert [found["mac"] for found in clock.tracking.active] == [ADDRESS]
+    events = [entry["event"] for entry in clock.tracking.activity]
+    assert events == ["new", "count"]
+
+
+async def test_public_address_after_a_restart(
+    hass: HomeAssistant, clock: Clock
+) -> None:
+    """Followed devices stay followed, whatever the first message says."""
+    clock.run(1, device())
+    await clock.tracking.async_stop()
+    hass.data.pop(_STATE, None)
+    await BluetoothTracking(hass, "entry", {}, set()).async_load()
+    with heard(hass, [info(ADDRESS, details={"props": {}})]):
+        [found] = (await async_nearby(hass))["devices"]
+    assert found["public"]
 
 
 def test_unknown_kinds_are_not_activity(clock: Clock) -> None:
