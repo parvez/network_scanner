@@ -1,14 +1,26 @@
 {
   "domain": "network_scanner",
   "name": "Network Scanner",
-  "after_dependencies": ["bluetooth", "frontend", "mobile_app"],
-  "codeowners": ["@parvez"],
+  "after_dependencies": [
+    "bluetooth",
+    "frontend",
+    "mobile_app"
+  ],
+  "codeowners": [
+    "@parvez"
+  ],
   "config_flow": true,
-  "dependencies": ["http", "network", "zeroconf"],
+  "dependencies": [
+    "http",
+    "network",
+    "zeroconf"
+  ],
   "documentation": "https://github.com/parvez/network_scanner",
   "integration_type": "service",
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/parvez/network_scanner/issues",
-  "requirements": ["python-nmap==0.7.1"],
-  "version": "3.11.0"
+  "requirements": [
+    "python-nmap==0.7.1"
+  ],
+  "version": "3.11.1"
 }
