@@ -81,6 +81,11 @@ def _heard(hass: HomeAssistant) -> list[BluetoothServiceInfoBleak]:
     return list(bluetooth.async_discovered_service_info(hass, connectable=False))
 
 
+def is_heard(hass: HomeAssistant, address: str) -> bool:
+    """Return whether Home Assistant hears a device now, whatever its address."""
+    return any(info.address == address for info in _heard(hass))
+
+
 def address_type(details: Any) -> str | None:
     """Return "public" or "random", or None if Home Assistant doesn't say.
 

@@ -14,6 +14,6 @@
 - **Scans take a long time**: scan a smaller range, or add `-T4 --host-timeout 5s` under **Configure > Settings > Extra nmap arguments**.
 - **Bluetooth devices are only addresses or "Company 0x004C"**: Home Assistant can't find macwho, or it's older than 0.6.0. The note at the top of the Bluetooth card says which. A copy in your configuration folder is used if it's newer than the one your Home Assistant came with. See [Vendor names from macwho](configuration.md#vendor-names-from-macwho).
 - **No battery levels or readings on the Bluetooth card**: they need macwho 0.7.0 or later, and few kinds of device send them. Encrypted BTHome sensors can't be read here.
-- **A Bluetooth device has no Name it button**: its address is random, or Home Assistant doesn't say what kind it is, so the device can only be counted. See [Followed or counted](bluetooth.md#followed-or-counted).
+- **A Bluetooth device has no Name it button**: its address is random, or Home Assistant doesn't say what kind it is, so the device is only counted. Tap **Show** until you see its address and details; the button is below them. Only administrators have it, and only with Bluetooth tracking on. See [Followed or counted](bluetooth.md#followed-or-counted).
 - **For Bluetooth, nothing is nearby**: check that Home Assistant's own Bluetooth page under **Settings** shows advertisements. Network Scanner sees what that page sees.
 - For anything else, download diagnostics from the integration's entry and attach them to an [issue](https://github.com/parvez/network_scanner/issues).

@@ -92,7 +92,7 @@
       },
       "bluetooth": {
         "title": "Bluetooth",
-        "description": "Verfolge die Bluetooth-Geräte in der Nähe über längere Zeit. Geräte mit fester Adresse werden einzeln verfolgt, wie die in deinem Netzwerk. Handys, AirTags und andere wechseln ihre Adresse regelmäßig und werden deshalb nur je Art gezählt.",
+        "description": "Verfolge die Bluetooth-Geräte in der Nähe über längere Zeit. Geräte mit fester Adresse werden einzeln verfolgt, wie die in deinem Netzwerk. Handys, AirTags und andere wechseln ihre Adresse regelmäßig und werden deshalb nur je Art gezählt, außer du gibst einem Gerät einen Namen.",
         "data": {
           "bluetooth_tracking": "Bluetooth-Geräte verfolgen",
           "bluetooth_log": "Details zu jedem Gerät speichern",

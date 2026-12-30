@@ -39,12 +39,15 @@ async def async_name_device(
     ``mac`` must be normalized and ``name`` valid.
     """
     tracking = entry.runtime_data.bluetooth
-    if tracking is not None and mac in tracking:
+    if tracking is not None and tracking.can_name(mac):
         text = set_device_name(entry.options.get(CONF_BLUETOOTH_DEVICES, ""), mac, name)
         hass.config_entries.async_update_entry(
             entry, options={**entry.options, CONF_BLUETOOTH_DEVICES: text}
         )
         tracking.async_apply(known_devices=parse_device_list(text)[0])
+        if mac not in tracking:
+            # It was only counted until now, so start to follow it.
+            await tracking.async_update()
         # Unless it's on the network as well, that's all.
         if mac not in entry.runtime_data.memory:
             return

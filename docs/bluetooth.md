@@ -48,9 +48,17 @@ What Network Scanner can do depends on the device's address:
 | Address | Examples | What you get |
 |---|---|---|
 | **Public**: always the same | Lights, scales, printers, some speakers | Each device is followed by itself, like one on your network. You can name or ignore it. Two of the same kind have a row each. |
-| **Random**: many change regularly | Phones, watches, AirTags, Tiles | Only how many there are of each kind, even if it's one. A new address looks like a new device, so following one makes no sense. |
+| **Random**: many change regularly | Phones, watches, AirTags, Tiles | Only how many there are of each kind, even if it's one. A new address looks like a new device. Give one a name to follow it by itself. |
 
 If Home Assistant doesn't say which it is, as with some proxies, the address counts as random.
+
+### Naming a device with a random address
+
+Some devices keep their random address, such as many bikes, sensors and lights. Nothing they send says so for sure, so it's up to you: tap **Show** on the Bluetooth card until you see the device's details, then **Name it** below them. It then has its own row, history and presence tracker, and isn't counted with its kind any more.
+
+If the address changes later, the name stops working: the device shows as inactive, and its new address is counted again. Phones, watches and AirTags do this regularly, so a name isn't much use for them.
+
+To undo it, delete its line under **Configure > Bluetooth > Known Bluetooth devices**.
 
 ## On the card
 
@@ -59,7 +67,7 @@ The Bluetooth card gets two tabs:
 - **Active**: devices heard in the last 10 minutes, with how long they've been there, and how many there are of each kind now. A battery level or reading is in the row if the device sends one. In a group, tap **Show** to see it for each device.
 - **Inactive**: devices that haven't been heard for longer, and kinds of which none are left, with when they were last there.
 
-**Name it** and **Ignore** work as on the Devices card, but use the separate lists under **Configure > Bluetooth**: **Known Bluetooth devices** (`MAC;name;type`) and **Ignored Bluetooth devices**.
+**Name it** and **Ignore** work as on the Devices card, but **Ignore** is only for public addresses, and they use the separate lists under **Configure > Bluetooth**: **Known Bluetooth devices** (`MAC;name;type`) and **Ignored Bluetooth devices**.
 
 The **Bluetooth Activity** card shows when a followed device was new, came back or left, and when a count changed, such as AirTag 2 → 3. A count has to stay different for 10 minutes to be listed. This is separate from your network's activity. Administrators see the log there instead.
 

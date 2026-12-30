@@ -92,7 +92,7 @@
       },
       "bluetooth": {
         "title": "Bluetooth",
-        "description": "Follow the Bluetooth devices nearby over time. Devices with a fixed address are followed one by one, like those on your network. Phones, AirTags and others change their address regularly, so they are only counted, for each kind.",
+        "description": "Follow the Bluetooth devices nearby over time. Devices with a fixed address are followed one by one, like those on your network. Phones, AirTags and others change their address regularly, so they are only counted, for each kind, unless you give one a name.",
         "data": {
           "bluetooth_tracking": "Track Bluetooth devices",
           "bluetooth_log": "Save details of every device",
