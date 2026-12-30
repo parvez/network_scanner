@@ -233,6 +233,85 @@ async def test_public_address_after_a_restart(
     assert found["public"]
 
 
+FIXED = "FD:1A:3D:32:EA:FA"
+BIKE = {"name": "Bike", "group": "Bike|Bicycle||", "companies": []}
+
+
+def test_named_random_address_is_followed(clock: Clock) -> None:
+    """With a name it's followed, and not counted. It didn't leave or arrive."""
+    bike = device(FIXED, public=False, **BIKE)
+    clock.run(15, bike)
+    assert clock.tracking.active == []
+    before = clock.events
+    clock.tracking.async_apply(known_devices={FIXED: KnownDevice("My bike", "")})
+    clock.run(15, bike)
+    [found] = clock.tracking.active
+    assert (found["name"], found["own_name"]) == ("My bike", "Bike")
+    assert clock.tracking.kinds == []
+    assert clock.events == before
+    clock.run(11)
+    assert clock.events == [*before, ("left", FIXED)]
+    clock.run(1, bike)
+    assert clock.events[-1] == ("back", FIXED)
+
+
+def test_naming_one_of_a_kind(clock: Clock) -> None:
+    """The others are still counted, and nothing says that one left."""
+    tags = airtags(3)
+    clock.run(15, *tags)
+    before = clock.events
+    clock.tracking.async_apply(
+        known_devices={tags[0]["address"]: KnownDevice("Keys", "")}
+    )
+    clock.run(15, *tags)
+    assert clock.tracking.count(AIRTAG_KEY) == 2
+    assert clock.events == before
+    # The named one doesn't hide that the others left.
+    clock.run(15, tags[0])
+    assert clock.events == [*before, ("count", "AirTag", 2, 0)]
+    assert [kind["key"] for kind in clock.tracking.kinds] == [AIRTAG_KEY]
+
+
+def test_name_added_before_it_is_heard(clock: Clock) -> None:
+    """It was never counted, so the count of its kind stays right."""
+    tags = airtags(3)
+    clock.run(15, *tags[1:])
+    before = clock.events
+    clock.tracking.async_apply(
+        known_devices={tags[0]["address"]: KnownDevice("Keys", "")}
+    )
+    clock.run(15, *tags)
+    assert clock.tracking.count(AIRTAG_KEY) == 2
+    assert clock.events == before
+
+
+async def test_named_random_address_after_a_restart(
+    hass: HomeAssistant, clock: Clock
+) -> None:
+    """It stays random, and without its name it's counted again."""
+    names = {FIXED: KnownDevice("My bike", "")}
+    bike = device(FIXED, public=False, **BIKE)
+    clock.tracking.async_apply(known_devices=names)
+    clock.run(1, bike)
+    clock.run(11)
+    await clock.tracking.async_stop()
+    hass.data.pop(_STATE, None)
+    again = BluetoothTracking(hass, "entry", names, set())
+    await again.async_load()
+    assert [found["name"] for found in again.inactive] == ["My bike"]
+    with heard(hass, [info(FIXED, details={"props": {}})]):
+        [found] = (await async_nearby(hass))["devices"]
+    assert found["address_type"] is None
+
+    clock.tracking = BluetoothTracking(hass, "entry", {}, set())
+    await clock.tracking.async_load()
+    assert clock.tracking.inactive == []
+    assert clock.tracking.activity == []
+    clock.run(1, bike)
+    assert clock.tracking.active == []
+    assert clock.tracking.count("Bike|Bicycle||") == 1
+
+
 def test_unknown_kinds_are_not_activity(clock: Clock) -> None:
     """Nothing can be said about them."""
     strangers = [
@@ -507,6 +586,73 @@ async def test_name_and_ignore(
     [found] = hass.states.get(SENSOR).attributes["devices"]
     assert found["name"] == "My Pi"
     assert hass.states.get("device_tracker.my_pi").state == "home"
+
+
+async def test_name_a_random_address(
+    hass: HomeAssistant,
+    fake_nmap: FakeNmap,
+    entry: Callable[..., MockConfigEntry],
+    nearby: Any,
+) -> None:
+    """It goes in the Bluetooth list, and is followed right away."""
+    config_entry = entry()
+    await setup_entry(hass, config_entry)
+    before = dict(config_entry.options)
+    # One that was heard after the last look can be named too.
+    nearby.append(info(FIXED, name="Bike"))
+    for mac, name in (("D0:00:00:00:00:01", "Keys"), (FIXED, "My bike")):
+        await hass.services.async_call(
+            DOMAIN, "name_device", {"mac": mac, "name": name}, blocking=True
+        )
+    await hass.async_block_till_done()
+    assert config_entry.options[CONF_BLUETOOTH_DEVICES].splitlines() == [
+        "D0:00:00:00:00:01;Keys",
+        f"{FIXED};My bike",
+    ]
+    assert config_entry.options[CONF_DEVICES] == before[CONF_DEVICES]
+    state = hass.states.get(SENSOR)
+    assert state.state == "4"
+    assert {found["name"] for found in state.attributes["devices"]} == {
+        "Unknown Device",
+        "Keys",
+        "My bike",
+    }
+    assert [(k["name"], k["count"]) for k in state.attributes["kinds"]] == [("Tag", 1)]
+    assert hass.states.get("device_tracker.my_bike").state == "home"
+
+    # It keeps its list while it's away.
+    nearby.pop()
+    await hass.services.async_call(
+        DOMAIN, "name_device", {"mac": FIXED, "name": "Old bike"}, blocking=True
+    )
+    assert f"{FIXED};Old bike" in config_entry.options[CONF_BLUETOOTH_DEVICES]
+    assert config_entry.options[CONF_DEVICES] == before[CONF_DEVICES]
+
+
+async def test_random_address_is_named_where_it_is_heard(
+    hass: HomeAssistant,
+    fake_nmap: FakeNmap,
+    entry: Callable[..., MockConfigEntry],
+    nearby: Any,
+) -> None:
+    """With several networks, the one that follows Bluetooth gets the name."""
+    config_entry = entry()
+    await setup_entry(hass, config_entry)
+    second = MockConfigEntry(
+        domain=DOMAIN,
+        version=2,
+        data={CONF_IP_RANGE: "10.0.0.0/24"},
+        options={CONF_BLUETOOTH_TRACKING: False},
+    )
+    await setup_entry(hass, second)
+    await hass.services.async_call(
+        DOMAIN,
+        "name_device",
+        {"mac": "D0:00:00:00:00:01", "name": "Keys"},
+        blocking=True,
+    )
+    assert "Keys" in config_entry.options[CONF_BLUETOOTH_DEVICES]
+    assert CONF_DEVICES not in second.options
 
 
 async def test_device_on_both(

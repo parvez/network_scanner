@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 import voluptuous as vol
 
 from homeassistant.core import HomeAssistant, ServiceCall, callback
@@ -16,7 +18,7 @@ from .const import (
     SERVICE_IGNORE_DEVICE,
     SERVICE_NAME_DEVICE,
 )
-from .coordinator import NetworkScannerConfigEntry
+from .coordinator import NetworkScannerConfigEntry, NetworkScannerCoordinator
 from .naming import async_ignore_device, async_name_device
 from .scanner import normalize_mac, validate_device_name
 
@@ -42,12 +44,15 @@ def _error(key: str) -> ServiceValidationError:
 
 
 def _target_entries(
-    hass: HomeAssistant, mac: str, entry_id: str | None
+    hass: HomeAssistant,
+    mac: str,
+    entry_id: str | None,
+    fits: Callable[[NetworkScannerCoordinator, str], bool],
 ) -> list[NetworkScannerConfigEntry]:
-    """Return the entries to name the device in.
+    """Return the entries to name or ignore the device in.
 
-    The given entry; otherwise every entry that has seen the device; otherwise
-    the only entry. Used to name and to ignore devices.
+    The given entry; otherwise every entry that ``fits`` says has the device;
+    otherwise the only entry.
     """
     loaded: list[NetworkScannerConfigEntry] = hass.config_entries.async_loaded_entries(
         DOMAIN
@@ -56,7 +61,7 @@ def _target_entries(
         if entries := [entry for entry in loaded if entry.entry_id == entry_id]:
             return entries
         raise _error("entry_not_found")
-    if seen_by := [entry for entry in loaded if entry.runtime_data.has_seen(mac)]:
+    if seen_by := [entry for entry in loaded if fits(entry.runtime_data, mac)]:
         return seen_by
     if len(loaded) == 1:
         return loaded
@@ -72,7 +77,12 @@ def async_setup_services(hass: HomeAssistant) -> None:
             raise _error("invalid_mac")
         if (name := validate_device_name(call.data[ATTR_NAME])) is None:
             raise _error("invalid_name")
-        for entry in _target_entries(hass, mac, call.data.get(ATTR_CONFIG_ENTRY_ID)):
+        for entry in _target_entries(
+            hass,
+            mac,
+            call.data.get(ATTR_CONFIG_ENTRY_ID),
+            NetworkScannerCoordinator.can_name,
+        ):
             await async_name_device(hass, entry, mac, name)
 
     hass.services.async_register(
@@ -82,7 +92,12 @@ def async_setup_services(hass: HomeAssistant) -> None:
     async def _async_ignore_device(call: ServiceCall) -> None:
         if (mac := normalize_mac(call.data[ATTR_MAC])) is None:
             raise _error("invalid_mac")
-        for entry in _target_entries(hass, mac, call.data.get(ATTR_CONFIG_ENTRY_ID)):
+        for entry in _target_entries(
+            hass,
+            mac,
+            call.data.get(ATTR_CONFIG_ENTRY_ID),
+            NetworkScannerCoordinator.has_seen,
+        ):
             await async_ignore_device(hass, entry, mac)
 
     hass.services.async_register(

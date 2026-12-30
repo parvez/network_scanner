@@ -82,6 +82,8 @@ Unknown devices on the Devices card, and those with a fixed address on the Bluet
 - **Name it** adds the device to **Known devices** under the name you type. It then gets a [presence tracker](devices.md#presence-entities), unless you've turned those off.
 - **Ignore** hides the device from the lists, alerts and activity. To undo it, delete its line under **Configure > Settings > Ignored devices**.
 
+On the Bluetooth card, devices with a random address have only **Name it**, at the end of their details. See [Followed or counted](bluetooth.md#followed-or-counted).
+
 Bluetooth devices have [lists of their own](bluetooth.md#on-the-card), under **Configure > Bluetooth**.
 
 ## Languages

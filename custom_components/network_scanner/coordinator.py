@@ -138,6 +138,15 @@ class NetworkScannerCoordinator(DataUpdateCoordinator[ScanResult]):
             self.bluetooth is not None and mac in self.bluetooth
         )
 
+    def can_name(self, mac: str) -> bool:
+        """Return whether a device can get a name here.
+
+        That includes Bluetooth devices that are only counted.
+        """
+        return self.has_seen(mac) or (
+            self.bluetooth is not None and self.bluetooth.can_name(mac)
+        )
+
     async def _async_update_data(self) -> ScanResult:
         """Run a scan in the executor and match the results to known devices."""
         listening = asyncio.create_task(async_find_services(self.hass))

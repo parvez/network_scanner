@@ -138,6 +138,7 @@ const TEXTS = {
     "address_changes": "Random, changes regularly",
     "address_temporary": "Random, temporary",
     "address_random": "Random",
+    "address_may_change": "This address may change. If it does, the name stops working.",
     "address_unknown": "Not known",
     "label_group": "Group devices of the same kind",
     "label_min_signal": "Weakest signal to show",
@@ -265,6 +266,7 @@ const TEXTS = {
     "address_changes": "Случайный, регулярно меняется",
     "address_temporary": "Случайный, временный",
     "address_random": "Случайный",
+    "address_may_change": "Этот адрес может измениться. Тогда название перестанет работать.",
     "address_unknown": "Неизвестно",
     "label_group": "Группировать одинаковые устройства",
     "label_min_signal": "Самый слабый сигнал для показа",
@@ -388,6 +390,7 @@ const TEXTS = {
     "address_changes": "Zufällig, wechselt regelmäßig",
     "address_temporary": "Zufällig, vorübergehend",
     "address_random": "Zufällig",
+    "address_may_change": "Diese Adresse kann sich ändern. Dann funktioniert der Name nicht mehr.",
     "address_unknown": "Nicht bekannt",
     "label_group": "Geräte gleicher Art gruppieren",
     "label_min_signal": "Schwächstes angezeigtes Signal",
@@ -1347,7 +1350,7 @@ class DevicesCard extends NetworkScannerCard {
     const devices = root.querySelector(".devices");
     devices.addEventListener("click", (event) => {
       const button = event.target.closest("[data-do]");
-      if (button) this.act(button.dataset.do, button.closest(".device").dataset.mac);
+      if (button) this.act(button.dataset.do, button.closest("[data-mac]").dataset.mac);
     });
     devices.addEventListener("input", (event) => {
       if (this._edit && event.target.matches(".actions input")) this._edit.value = event.target.value;
@@ -1398,14 +1401,18 @@ class DevicesCard extends NetworkScannerCard {
     return readDevices(this._hass, this._entities);
   }
 
+  /** What a device goes by now, to start from when naming it. */
+  nameNow(mac) {
+    const device = this.known().find((d) => d.mac === mac);
+    const name = device ? deviceName(device) : "";
+    return name === "Unknown Device" ? "" : name;
+  }
+
   /** Handle the buttons under a device. */
   async act(what, mac) {
     if (this._edit?.busy) return;
     if (what === "name" || what === "ignore") {
-      const device = this.known().find((d) => d.mac === mac);
-      // Start from the name it goes by now, unless that's nothing useful.
-      const name = device ? deviceName(device) : "";
-      this._edit = { mac, mode: what, value: name === "Unknown Device" ? "" : name };
+      this._edit = { mac, mode: what, value: this.nameNow(mac) };
       this.render();
       const field = this.$(".actions input") || this.$('.actions [data-do="confirm"]');
       field?.focus();
@@ -1446,11 +1453,12 @@ class DevicesCard extends NetworkScannerCard {
 
   /** Keep the keyboard where it was after a device's buttons are redrawn. */
   focusRow(mac) {
-    const row = this._rows.get(mac)?.element;
+    const row = [...this.shadowRoot.querySelectorAll("[data-mac]")].findLast((element) => element.dataset.mac === mac);
     row?.querySelector(".actions input, .actions button")?.focus();
   }
 
-  actions(device) {
+  /** The buttons under a device. ``note`` is shown while naming it. */
+  actions(device, { ignore = true, note = "" } = {}) {
     // Names are saved in Network Scanner's settings, which only administrators can change.
     if (this._config.show_actions === false || !this._hass.user?.is_admin) return "";
     const unknown = isUnknown(device);
@@ -1461,14 +1469,14 @@ class DevicesCard extends NetworkScannerCard {
     if (edit?.mode === "name") {
       // The typed text isn't part of the row, so typing doesn't redraw it.
       return `<div class="actions"><input aria-label="${esc(t("name"))}" placeholder="${esc(t("name"))}" maxlength="100"${edit.busy ? " disabled" : ""}>` +
-        `${button("save", t(edit.busy ? "saving" : "save"))}${button("cancel", t("cancel"))}${error}</div>`;
+        `${button("save", t(edit.busy ? "saving" : "save"))}${button("cancel", t("cancel"))}${note && `<span class="note">${esc(note)}</span>`}${error}</div>`;
     }
     if (edit?.mode === "ignore") {
       return `<div class="actions"><span class="note">${esc(t(this.constructor.ignoreQuestion))}</span>` +
         `${button("confirm", t(edit.busy ? "ignoring" : "ignore_it"))}${button("cancel", t("cancel"))}${error}</div>`;
     }
     return unknown
-      ? `<div class="actions">${button("name", t("name_it"))}${button("ignore", t("ignore"))}</div>`
+      ? `<div class="actions">${button("name", t("name_it"))}${ignore ? button("ignore", t("ignore")) : ""}</div>`
       : "";
   }
 
@@ -1486,12 +1494,14 @@ class DevicesCard extends NetworkScannerCard {
         const element = template.content.firstElementChild;
         const field = element.querySelector(".actions input");
         if (field) field.value = this._edit.value;
-        const typing = field && row?.element.contains(this.shadowRoot.activeElement);
+        const before = field && row?.element.querySelector(".actions input");
+        const typing = before && before === this.shadowRoot.activeElement;
+        const caret = typing && [before.selectionStart, before.selectionEnd];
         if (row) {
           if (place === row.element) place = element;
           row.element.replaceWith(element);
         }
-        if (typing) queueMicrotask(() => field.focus());
+        if (typing) queueMicrotask(() => { field.focus(); field.setSelectionRange(...caret); });
         row = { html, element };
       }
       if (row.element === place) place = place.nextElementSibling;
@@ -1798,7 +1808,7 @@ const bluetoothIcon = (...texts) =>
 /**
  * What is nearby now comes from Home Assistant's Bluetooth, every few seconds.
  * With tracking on, the sensor adds what was there before: devices that keep
- * their address, and how many there are of each other kind.
+ * their address or have a name, and how many there are of each other kind.
  */
 class BluetoothCard extends DevicesCard {
   static usesTab = false;
@@ -1813,6 +1823,7 @@ class BluetoothCard extends DevicesCard {
     .member > .row { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; }
     .member .row > :last-child { white-space: nowrap; }
     .member details { margin-left: 0; }
+    details .actions { margin-left: 0; }
     .members { margin-top: 7px; }
     [hidden] { display: none !important; }
     dl { max-height: none; }
@@ -1900,6 +1911,10 @@ class BluetoothCard extends DevicesCard {
       .map((device) => ({ ...device, hostname: device.own_name }));
   }
 
+  nameNow(mac) {
+    return super.nameNow(mac) || this._ads.get(mac)?.name || "";
+  }
+
   strongEnough(ad) {
     const { min_signal: weakest } = this._config;
     return weakest === undefined || weakest === null || ad.signal >= Number(weakest);
@@ -1948,7 +1963,7 @@ class BluetoothCard extends DevicesCard {
       // Two networks can both follow Bluetooth, and then hear the same.
       if (!(kinds.get(kind.key)?.count >= kind.count)) kinds.set(kind.key, kind);
     }
-    const counted = [...this._ads.values()].filter((ad) => !ad.public && Date.now() / 1000 - ad.heard < COUNTED);
+    const counted = [...this._ads.values()].filter((ad) => !ad.public && !seen.has(ad.address) && Date.now() / 1000 - ad.heard < COUNTED);
     const nearby = live
       ? this.groups(counted.filter((ad) => this.strongEnough(ad)), () => this._config.group !== false)
       : [...kinds.values()].filter((kind) => kind.count).map((kind) => ({ mac: kind.key, kind, group: [], count: kind.count }));
@@ -2036,17 +2051,24 @@ class BluetoothCard extends DevicesCard {
     return bluetoothFacts(ad, [], `<dt>${esc(t("fact_seen"))}</dt><dd data-seen="${esc(ad.address)}"></dd>`);
   }
 
+  /** The details of a device that is only counted. A name makes tracking follow it. */
+  countedFacts(ad) {
+    if (!this._entities.bluetooth_devices.length) return this.facts(ad);
+    const device = { mac: ad.address, name: "Unknown Device" };
+    return this.facts(ad) + this.actions(device, { ignore: false, note: t("address_may_change") });
+  }
+
   arrow() {
     return `<span class="arrow" data-show="${esc(t("show"))}" data-hide="${esc(t("hide"))}"></span>`;
   }
 
   member(ad) {
     return (
-      `<div class="member"><div class="row"><span><span class="mono">${esc(ad.address)}</span>` +
+      `<div class="member" data-mac="${esc(ad.address)}"><div class="row"><span><span class="mono">${esc(ad.address)}</span>` +
       [ad.statuses.map(macwhoText).join(", "), shortValues(ad)].filter(Boolean).map((line) => `<div class="sub">${esc(line)}</div>`).join("") +
       "</span>" +
       `<span class="sub" ${this.live([ad])}><span></span> · <span></span></span></div>` +
-      this.details(ad.address, this.arrow(), this.facts(ad)) +
+      this.details(ad.address, this.arrow(), this.countedFacts(ad)) +
       "</div>"
     );
   }
@@ -2086,7 +2108,7 @@ class BluetoothCard extends DevicesCard {
         ? this.details(
             `row ${mac}`,
             this.arrow(),
-            single ? this.facts(ad) : `<div class="members">${group.map((one) => this.member(one)).join("")}</div>`
+            single ? (counted ? this.countedFacts(ad) : this.facts(ad)) : `<div class="members">${group.map((one) => this.member(one)).join("")}</div>`
           )
         : "") +
       "</div>"

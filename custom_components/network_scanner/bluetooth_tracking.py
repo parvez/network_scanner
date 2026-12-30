@@ -4,7 +4,8 @@ A device with a public address keeps it, so it's followed like one on the
 network: active or inactive, with its history, and a name if it gets one.
 
 Phones, AirTags and many others change their address regularly. A new address
-looks like a new device, so these are only counted, for each kind.
+looks like a new device, so these are only counted, for each kind. Some do keep
+their address, and no message says so for sure. So one with a name is followed too.
 """
 
 from __future__ import annotations
@@ -12,7 +13,7 @@ from __future__ import annotations
 from collections.abc import Callable, Collection
 from datetime import datetime, timedelta
 import re
-from typing import Any, TypedDict
+from typing import Any, NotRequired, TypedDict
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
@@ -20,7 +21,7 @@ from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from .bluetooth import async_nearby, async_remember_public, is_listening
+from .bluetooth import async_nearby, async_remember_public, is_heard, is_listening
 from .bluetooth_log import BluetoothLog
 from .const import (
     CONF_BLUETOOTH_TRACKING,
@@ -55,6 +56,8 @@ class _Device(TypedDict):
     types: list[str]
     likely: bool
     company: str
+    # Missing for ones saved before those with another address could be named.
+    public: NotRequired[bool]
     first_seen: str
     last_seen: str
     online_since: str
@@ -163,6 +166,8 @@ class BluetoothTracking:
         self._seeded = False
         # Since when it has been listening without a break.
         self._listening_since: datetime | None = None
+        # The devices in the counts, by address.
+        self._counted: set[str] = set()
         # Since when a kind's count differs from the one in the activity.
         self._differs_since: dict[str, datetime] = {}
         self._save_waits = False
@@ -173,11 +178,30 @@ class BluetoothTracking:
     async def async_load(self) -> None:
         """Load what was heard before."""
         if (data := await self._store.async_load()) is not None:
-            self._devices = dict(data["devices"])
+            # Without its name, a device whose address may change is only counted.
+            dropped = {
+                address
+                for address, stored in data["devices"].items()
+                if not stored.get("public", True) and address not in self.known_devices
+            }
+            self._devices = {
+                address: stored
+                for address, stored in data["devices"].items()
+                if address not in dropped
+            }
             self._kinds = dict(data["kinds"])
-            self._activity = list(data["activity"])
+            self._activity = [
+                entry for entry in data["activity"] if entry.get("mac") not in dropped
+            ]
             self._seeded = True
-            async_remember_public(self._hass, self._devices)
+            async_remember_public(
+                self._hass,
+                [
+                    address
+                    for address, stored in self._devices.items()
+                    if stored.get("public", True)
+                ],
+            )
         if self.log is not None:
             await self.log.async_load()
 
@@ -223,6 +247,10 @@ class BluetoothTracking:
                 nearby["devices"], now, self._listening_since, known, GONE_AFTER
             )
 
+    def _follows(self, device: dict[str, Any]) -> bool:
+        """Return whether a device is followed by itself, rather than counted."""
+        return device["public"] or device["address"] in self.known_devices
+
     @callback
     def record(self, nearby: list[dict[str, Any]], now: datetime) -> None:
         """Update the devices and counts with what is nearby."""
@@ -232,7 +260,7 @@ class BluetoothTracking:
         happened: list[dict[str, Any]] = []
         for device in nearby:
             heard = min(dt_util.utc_from_timestamp(device["heard"]), now)
-            if device["public"] and now - heard < GONE_AFTER:
+            if self._follows(device) and now - heard < GONE_AFTER:
                 self._record_device(device, heard, now, first, happened)
         for address, stored in self._devices.items():
             last = min(_parse(stored["last_seen"]), now)
@@ -263,7 +291,7 @@ class BluetoothTracking:
         first: bool,
         happened: list[dict[str, Any]],
     ) -> None:
-        """Remember a device with a public address."""
+        """Remember a device that is followed."""
         address = device["address"]
         company = ", ".join(device["companies"])
         stored = self._devices.get(address)
@@ -273,13 +301,17 @@ class BluetoothTracking:
                 "types": device["types"],
                 "likely": device["likely"],
                 "company": company,
+                "public": device["public"],
                 "first_seen": _text(heard),
                 "last_seen": _text(heard),
                 "online_since": _text(heard),
                 "active": True,
                 "periods": [],
             }
-            happened.append({"event": "new", "mac": address})
+            # One with another address starts to be followed when it gets a name,
+            # which doesn't mean that it's new here.
+            if device["public"]:
+                happened.append({"event": "new", "mac": address})
             return
         last = min(_parse(stored["last_seen"]), now)
         away = heard - last
@@ -305,6 +337,7 @@ class BluetoothTracking:
         if device["types"]:
             stored["types"], stored["likely"] = device["types"], device["likely"]
         stored["company"] = company or stored["company"]
+        stored["public"] = device["public"] or stored.get("public", True)
 
     def _record_counts(
         self,
@@ -312,13 +345,15 @@ class BluetoothTracking:
         now: datetime,
         happened: list[dict[str, Any]],
     ) -> None:
-        """Count the devices whose address changes, for each kind."""
+        """Count the devices that aren't followed, for each kind."""
         counts: dict[str, int] = {}
+        counted: set[str] = set()
         likely: dict[str, bool] = {}
         for device in nearby:
             heard = dt_util.utc_from_timestamp(device["heard"])
-            if not device["public"] and now - heard < COUNT_WINDOW:
+            if not self._follows(device) and now - heard < COUNT_WINDOW:
                 key = device["group"]
+                counted.add(device["address"])
                 counts[key] = counts.get(key, 0) + 1
                 likely[key] = device["likely"]
         # A device can be counted before its address is known to be public. Then
@@ -327,6 +362,21 @@ class BluetoothTracking:
             if device["public"] and device["group"] not in counts:
                 self._kinds.pop(device["group"], None)
                 self._differs_since.pop(device["group"], None)
+        # One that got a name isn't counted any more, but it hasn't left.
+        for device in nearby:
+            key = device["group"]
+            if (
+                device["public"]
+                or device["address"] not in self._counted & self.known_devices.keys()
+                or (named := self._kinds.get(key)) is None
+            ):
+                continue
+            if named["logged"] > counts.get(key, 0):
+                named["logged"] -= 1
+            if not named["logged"] and key not in counts:
+                del self._kinds[key]
+                self._differs_since.pop(key, None)
+        self._counted = counted
         for key in counts.keys() | self._kinds.keys():
             count = counts.get(key, 0)
             kind = self._kinds.setdefault(
@@ -504,7 +554,7 @@ class BluetoothTracking:
 
     @property
     def kinds(self) -> list[dict[str, Any]]:
-        """Return the kinds of devices whose address changes, with their counts."""
+        """Return the kinds of devices that are only counted, with their counts."""
         return [
             {
                 "key": key,
@@ -577,6 +627,17 @@ class BluetoothTracking:
     def __contains__(self, address: object) -> bool:
         """Return whether a device has been heard."""
         return address in self._devices
+
+    def can_name(self, address: str) -> bool:
+        """Return whether a name for this address belongs in the Bluetooth list.
+
+        Any device can have one, also if it was only counted until now.
+        """
+        return (
+            address in self
+            or address in self.known_devices
+            or is_heard(self._hass, address)
+        )
 
     @callback
     def async_apply(
